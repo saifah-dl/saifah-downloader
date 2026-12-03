@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SaiFah DL – ส่งลิงก์และวิดีโอไปดาวน์โหลด",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "ดักการดาวน์โหลดและวิดีโอบนหน้าเว็บ แล้วส่งไปให้โปรแกรม SaiFah DL โหลดแบบหลายการเชื่อมต่อ",
   "permissions": ["contextMenus", "downloads", "storage", "cookies", "webRequest", "tabs"],
   "host_permissions": ["<all_urls>"],
