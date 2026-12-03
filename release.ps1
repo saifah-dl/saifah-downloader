@@ -32,8 +32,17 @@ if ($LASTEXITCODE -ne 0) { throw 'การทดสอบระบบอัป�
 git add -A
 git commit -m "Release v$Version"
 git tag "v$Version"
-git push origin HEAD --tags
+# git prints progress on stderr; don't let PowerShell treat that as an error
+$ErrorActionPreference = 'Continue'
+git push origin HEAD --tags 2>&1 | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'push ไม่สำเร็จ' }
 
-if ($Notes) { gh release create "v$Version" --title "SaiFah DL v$Version" --notes $Notes }
-else { gh release create "v$Version" --title "SaiFah DL v$Version" --generate-notes }
+if ($Notes) {
+  # pass notes through a file: PowerShell 5.1 mangles quotes in native-command arguments
+  $nf = [IO.Path]::GetTempFileName()
+  [IO.File]::WriteAllText($nf, $Notes, (New-Object Text.UTF8Encoding $false))
+  gh release create "v$Version" --title "SaiFah DL v$Version" --notes-file $nf
+  Remove-Item $nf
+} else { gh release create "v$Version" --title "SaiFah DL v$Version" --generate-notes }
+if ($LASTEXITCODE -ne 0) { throw 'สร้าง GitHub Release ไม่สำเร็จ' }
 Write-Host "ปล่อย v$Version แล้ว: https://github.com/$repo/releases/tag/v$Version" -ForegroundColor Green
