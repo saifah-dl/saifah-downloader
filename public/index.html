@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SaiFah DL</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="toolbar">
+  <div class="brand"><img src="icon.svg" alt=""><span>SaiFah DL</span></div>
+  <button class="tb primary" id="btnAdd" title="เพิ่มลิงก์ (Ctrl+N)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>เพิ่มลิงก์</span></button>
+  <button class="tb" id="btnResume" title="ทำต่อ"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg><span>ทำต่อ</span></button>
+  <button class="tb" id="btnPause" title="หยุดชั่วคราว"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg><span>หยุด</span></button>
+  <button class="tb" id="btnPauseAll" title="หยุดทั้งหมด"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span>หยุดทั้งหมด</span></button>
+  <button class="tb" id="btnResumeAll" title="เริ่มทั้งหมด"><svg viewBox="0 0 24 24"><path d="M4 5l8 7-8 7zM12 5l8 7-8 7z"/></svg><span>เริ่มทั้งหมด</span></button>
+  <button class="tb" id="btnDelete" title="ลบ (Delete)"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>ลบ</span></button>
+  <button class="tb" id="btnClear" title="ล้างรายการที่เสร็จแล้ว"><svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></svg><span>ล้างที่เสร็จ</span></button>
+  <div class="spacer"></div>
+  <div class="total" id="totalSpeed"></div>
+  <button class="tb" id="btnFolder" title="เปิดโฟลเดอร์ดาวน์โหลด"><svg viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></svg><span>โฟลเดอร์</span></button>
+  <button class="tb update" id="btnUpdate" title="มีเวอร์ชันใหม่" hidden><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5l5 5 5-5M5 20h14"/></svg><span>อัปเดต</span></button>
+  <button class="tb" id="btnSettings" title="ตั้งค่า"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>ตั้งค่า</span></button>
+</header>
+
+<div class="main">
+  <nav class="sidebar" id="sidebar"></nav>
+  <section class="content">
+    <div class="search"><input id="search" type="search" placeholder="ค้นหาชื่อไฟล์หรือลิงก์…"></div>
+    <div class="table-wrap" id="drop">
+      <table>
+        <thead><tr>
+          <th class="c-name">ชื่อไฟล์</th><th class="c-size">ขนาด</th><th class="c-prog">ความคืบหน้า</th>
+          <th class="c-speed">ความเร็ว</th><th class="c-eta">เหลือเวลา</th><th class="c-status">สถานะ</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty">
+        <img src="icon.svg" alt="">
+        <p>ยังไม่มีรายการดาวน์โหลด</p>
+        <p class="hint">กด <b>เพิ่มลิงก์</b>, วางลิงก์ด้วย <kbd>Ctrl</kbd>+<kbd>V</kbd> หรือลากลิงก์มาวางที่นี่</p>
+      </div>
+    </div>
+    <div class="detail" id="detail" hidden></div>
+  </section>
+</div>
+
+<dialog id="dlgAdd">
+  <form method="dialog" id="formAdd">
+    <h2>เพิ่มลิงก์ดาวน์โหลด</h2>
+    <label>ลิงก์ (ใส่ได้หลายลิงก์ บรรทัดละลิงก์)
+      <textarea id="addUrls" rows="4" required placeholder="https://example.com/file.zip"></textarea>
+    </label>
+    <div class="row2">
+      <label>ตั้งชื่อไฟล์ (ไม่บังคับ)<input id="addName" placeholder="ใช้ชื่อจากเซิร์ฟเวอร์"></label>
+      <label>จำนวนการเชื่อมต่อ<select id="addConn"></select></label>
+    </div>
+    <label>คุณภาพ (สำหรับลิงก์วิดีโอ YouTube, Facebook, TikTok ฯลฯ)
+      <select id="addQuality">
+        <option value="">ดีที่สุด</option><option value="2160">4K (2160p)</option><option value="1080">1080p</option><option value="720">720p</option>
+        <option value="480">480p</option><option value="360">360p</option><option value="audio">เสียงอย่างเดียว (MP3)</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" id="addLater"> เพิ่มไว้ในคิวก่อน ยังไม่ต้องเริ่ม</label>
+    <p class="err" id="addErr"></p>
+    <div class="actions">
+      <button type="button" class="btn" id="addPaste">วางจากคลิปบอร์ด</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" value="cancel" data-close>ยกเลิก</button>
+      <button class="btn primary" id="addOk">เริ่มดาวน์โหลด</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgSettings">
+  <form method="dialog" id="formSettings">
+    <h2>ตั้งค่า</h2>
+    <label>โฟลเดอร์เก็บไฟล์
+      <div class="inline"><input id="setDir"><button type="button" class="btn" id="setBrowse">เลือก…</button></div>
+    </label>
+    <label class="check"><input type="checkbox" id="setCat"> แยกโฟลเดอร์ตามประเภทไฟล์ (วิดีโอ, เพลง, เอกสาร, …)</label>
+    <div class="row2">
+      <label>การเชื่อมต่อต่อไฟล์ (ค่าเริ่มต้น)<input id="setConn" type="number" min="1" max="32"></label>
+      <label>ดาวน์โหลดพร้อมกันสูงสุด<input id="setMax" type="number" min="1" max="10"></label>
+    </div>
+    <label>จำกัดความเร็วรวม (KB/s, 0 = ไม่จำกัด)<input id="setLimit" type="number" min="0"></label>
+    <h3>เวอร์ชันโปรแกรม</h3>
+    <div class="toolrow"><span id="verStatus">—</span><button type="button" class="btn" id="verCheck">ตรวจหาอัปเดต</button></div>
+    <h3>โหลดวิดีโอจากเว็บ (YouTube ฯลฯ)</h3>
+    <div class="toolrow"><span id="toolStatus">กำลังตรวจสอบ…</span><button type="button" class="btn" id="toolUpdate">อัปเดต yt-dlp</button></div>
+    <p class="hint">ถ้า YouTube โหลดไม่ได้กะทันหัน ให้กดอัปเดต yt-dlp ก่อน (YouTube เปลี่ยนระบบบ่อย)</p>
+    <h3>ส่วนขยายเบราว์เซอร์ (ปุ่ม “ดาวน์โหลดวิดีโอนี้”)</h3>
+    <div class="toolrow"><button type="button" class="btn" data-ext="msedge">ติดตั้งใน Edge</button><button type="button" class="btn" data-ext="chrome">ติดตั้งใน Chrome</button></div>
+    <p class="hint">จะเปิดหน้าส่วนขยายกับโฟลเดอร์ extension ให้: เปิด <b>Developer mode</b> → กด <b>Load unpacked</b> → เลือกโฟลเดอร์ extension (หรือลากโฟลเดอร์ไปวางในหน้านั้น)</p>
+    <div class="actions">
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-close>ยกเลิก</button>
+      <button class="btn primary">บันทึก</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgDelete">
+  <form method="dialog">
+    <h2>ลบรายการ</h2>
+    <p id="delText"></p>
+    <label class="check"><input type="checkbox" id="delFile"> ลบไฟล์ที่ดาวน์โหลดแล้วออกจากเครื่องด้วย</label>
+    <div class="actions">
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-close>ยกเลิก</button>
+      <button class="btn danger" id="delOk">ลบ</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgUpdate">
+  <form method="dialog" id="formUpdate">
+    <h2 id="updTitle">มีเวอร์ชันใหม่</h2>
+    <p id="updSub" class="hint"></p>
+    <pre id="updNotes" class="notes"></pre>
+    <p class="err" id="updErr"></p>
+    <div class="actions">
+      <a class="btn" id="updLink" target="_blank" rel="noopener">ดูบน GitHub</a>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-close>ไว้ทีหลัง</button>
+      <button class="btn primary" id="updGo">อัปเดตตอนนี้</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

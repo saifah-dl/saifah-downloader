@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>คลิปทดสอบ - เว็บตัวอย่าง</title>
+<style>body{font-family:sans-serif;margin:0;padding:60px 40px;background:#eee} video{width:720px;height:405px;background:#111;display:block}</style>
+</head>
+<body>
+<h1>หน้าทดสอบปุ่มลอย SaiFah DL</h1>
+<video controls></video>
+<script>
+// stub of the extension API so content.js can run on a plain page
+const items = [
+  { key: 'a', url: 'https://cdn.example/v/master_720.m3u8', kind: 'hls', format: 'MP4', quality: '1080p HD', height: 1080, master: true },
+  { key: 'b', url: 'https://cdn.example/v/master_480.m3u8', kind: 'hls', format: 'MP4', quality: '720p HD', height: 720, master: true },
+  { key: 'c', url: 'https://cdn.example/v/master_360.m3u8', kind: 'hls', format: 'MP4', quality: '360p', height: 360, master: true },
+  { key: 'd', url: 'https://cdn.example/a/audio.m4a', kind: 'file', format: 'M4A', quality: '3.2 MB', audio: true },
+];
+window.chrome = {
+  runtime: {
+    lastError: null,
+    onMessage: { addListener() {} },
+    sendMessage(msg, cb) { setTimeout(() => cb(msg.type === 'tdl-get' ? { items, blocked: false, enabled: true } : { ok: true }), 50); },
+  },
+  storage: { onChanged: { addListener() {} } },
+};
+</script>
+<script src="../extension/content.js"></script>
+</body>
+</html>
