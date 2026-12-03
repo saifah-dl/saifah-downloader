@@ -55,7 +55,7 @@
       if (!info) { loadInfo(p); html = '<div class="note">⏳ กำลังดึงรายการความละเอียด…</div>'; }
       else if (info.loading) html = '<div class="note">⏳ กำลังดึงรายการความละเอียด…</div>';
       else if (info.error === 'offline') html = '<div class="note">เปิดโปรแกรม SaiFah DL ก่อน แล้วกดปุ่มนี้อีกครั้ง</div>';
-      else if (info.error || !info.items.length) html = blocked ? `<div class="note">${esc(info.error || 'ไม่พบวิดีโอในหน้านี้')}</div>` : '<div class="note">▶ กดเล่นวิดีโอก่อนสักครู่ รายการความละเอียดจะขึ้นที่นี่เอง</div>';
+      else if (info.error || !info.items.length) html = blocked ? `<div class="note">${esc(info.error || 'ไม่พบวิดีโอในหน้านี้')}</div>` : hasPlayed(p.video) ? '<div class="note">🔒 เว็บนี้ป้องกันวิดีโอไว้ (เข้ารหัสหรือซ่อนไฟล์) SaiFah DL จึงดาวน์โหลดวิดีโอนี้ไม่ได้</div>' : '<div class="note">▶ กดเล่นวิดีโอก่อนสักครู่ รายการความละเอียดจะขึ้นที่นี่เอง</div>';
       else {
         const list = info.items;
         const name = esc((info.title || title()).slice(0, 70));
@@ -96,6 +96,14 @@
     html = html.replace(/\\u002[fF]/g, '/').replace(/\\\//g, '/').replace(/&amp;/g, '&');
     for (const m of html.matchAll(MEDIA_URL)) { add(m[0]); if (found.size > 40) break; }
     if (found.size) chrome.runtime.sendMessage({ type: 'tdl-candidates', urls: [...found] }, () => void chrome.runtime.lastError);
+  }
+
+  // The video has really been playing for a while (so its file should have been seen by now).
+  const PLAYED_ENOUGH = 8; // seconds
+  function hasPlayed(video) {
+    let t = 0;
+    try { for (let i = 0; i < video.played.length; i++) t += video.played.end(i) - video.played.start(i); } catch {}
+    return t >= PLAYED_ENOUGH;
   }
 
   const pageInfo = {};
@@ -148,6 +156,9 @@
     document.addEventListener('click', (e) => { if (!e.composedPath().includes(host)) p.menu.hidden = true; }, true);
     // keep the page's own click/keyboard handlers from reacting to the panel
     for (const ev of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'dblclick']) host.addEventListener(ev, (e) => e.stopPropagation());
+    // once the video has played long enough, refresh an open menu so it can say the site is protected
+    const onTime = () => { if (hasPlayed(video)) { video.removeEventListener('timeupdate', onTime); if (!p.menu.hidden) renderMenu(p); } };
+    video.addEventListener('timeupdate', onTime);
     panels.set(video, p);
     return p;
   }
