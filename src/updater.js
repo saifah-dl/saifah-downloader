@@ -6,7 +6,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const os = require('os');
-const { execFile } = require('child_process');
+const platform = require('./platform');
 
 const APP_ROOT = path.join(__dirname, '..');
 const API = process.env.SAIFAH_UPDATE_API || 'https://api.github.com'; // overridable for tests
@@ -46,14 +46,6 @@ async function check(force) {
   return v;
 }
 
-function expand(zip, dest) {
-  return new Promise((resolve, reject) => {
-    execFile('powershell.exe', ['-NoProfile', '-Command', 'Expand-Archive -LiteralPath $env:SF_ZIP -DestinationPath $env:SF_DEST -Force'],
-      { windowsHide: true, env: { ...process.env, SF_ZIP: zip, SF_DEST: dest }, timeout: 120000 },
-      (err, out, errOut) => (err ? reject(new Error('แตกไฟล์อัปเดตไม่สำเร็จ: ' + (errOut || err.message))) : resolve()));
-  });
-}
-
 // Download the latest release and copy it over the app folder. Caller restarts the app.
 async function install() {
   const info = await check(true);
@@ -65,7 +57,7 @@ async function install() {
     const zip = path.join(work, 'update.zip');
     await fsp.writeFile(zip, Buffer.from(await res.arrayBuffer()));
     const out = path.join(work, 'x');
-    await expand(zip, out);
+    await platform.unzip(zip, out);
     // GitHub zipballs contain one top folder: owner-repo-<sha>/
     const tops = await fsp.readdir(out);
     const src = tops.length === 1 ? path.join(out, tops[0]) : out;

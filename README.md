@@ -3,8 +3,8 @@
 <h1 align="center">SaiFah DL ⚡ สายฟ้า</h1>
 
 <p align="center">
-โปรแกรมช่วยดาวน์โหลดฟรีสำหรับ Windows: โหลดไฟล์แบบหลายการเชื่อมต่อ โหลดวิดีโอจาก YouTube และเว็บอื่นๆ และมีปุ่ม “ดาวน์โหลดวิดีโอนี้” บนทุกวิดีโอ<br>
-A free download manager for Windows: multi-connection downloads, YouTube & video-site downloads, and a “download this video” button on every video.
+โปรแกรมช่วยดาวน์โหลดฟรีสำหรับ Windows และ Mac: โหลดไฟล์แบบหลายการเชื่อมต่อ โหลดวิดีโอจาก YouTube และเว็บอื่นๆ และมีปุ่ม “ดาวน์โหลดวิดีโอนี้” บนทุกวิดีโอ<br>
+A free download manager for Windows and macOS: multi-connection downloads, YouTube & video-site downloads, and a “download this video” button on every video.
 </p>
 
 <p align="center"><a href="#english">English</a> · <a href="LICENSE">MIT License</a></p>
@@ -23,7 +23,7 @@ A free download manager for Windows: multi-connection downloads, YouTube & video
 | 🧲 **ดักการดาวน์โหลด** | กดดาวน์โหลดในเบราว์เซอร์แล้วไฟล์มาเข้าแอปเอง ส่งคุกกี้มาด้วย จึงโหลดไฟล์ที่ต้องล็อกอินได้ |
 | 🗂️ **จัดหมวดหมู่อัตโนมัติ** | แยกโฟลเดอร์วิดีโอ / เพลง / เอกสาร / โปรแกรม … มีคิว และจำกัดความเร็วได้ |
 
-## ติดตั้ง
+## ติดตั้งบน Windows
 
 ต้องมี **Windows 10/11** และ **[Node.js](https://nodejs.org) 20 ขึ้นไป** (`winget install OpenJS.NodeJS.LTS`)
 
@@ -33,6 +33,19 @@ A free download manager for Windows: multi-connection downloads, YouTube & video
    - สร้างไอคอนบนเดสก์ท็อปและในเมนู Start
    - ตั้งให้เปิดเองเบื้องหลังตอนเปิดเครื่อง (ไม่ต้องการ: รัน `install.cmd -NoStartup`)
 3. เปิด **SaiFah DL** จากไอคอน
+
+## ติดตั้งบน Mac (MacBook / iMac)
+
+ต้องมี **macOS 11 ขึ้นไป** (ใช้ได้ทั้งชิป Apple M1–M4 และ Intel)
+
+1. กดปุ่มเขียว **Code → Download ZIP** แล้วดับเบิลคลิกไฟล์ zip ให้แตกออก ย้ายโฟลเดอร์ไปไว้ที่ที่จะไม่ลบทิ้ง (เช่น โฟลเดอร์ Documents)
+2. ในโฟลเดอร์นั้น **คลิกขวาที่ `install.command` → Open → Open** (ครั้งแรกต้องคลิกขวา เพราะ Mac จะเตือนว่าไฟล์มาจากอินเทอร์เน็ต)
+   - ถ้ายังไม่มี Node.js ตัวติดตั้งจะเปิดหน้า nodejs.org ให้ ติดตั้งตัว LTS แล้วทำข้อ 2 อีกครั้ง
+   - ดาวน์โหลด yt-dlp และ ffmpeg ให้อัตโนมัติ
+   - สร้างแอป **SaiFah DL** ใน Launchpad และตั้งให้เปิดเองเบื้องหลังตอนล็อกอิน (ไม่ต้องการ: `bash install.command --no-startup`)
+3. เปิด **SaiFah DL** จาก Launchpad หรือ Spotlight (⌘ + Space แล้วพิมพ์ SaiFah)
+
+ส่วนขยายใช้กับ **Chrome, Edge หรือ Brave** บน Mac ได้ (Safari ยังไม่รองรับ) · ถอนการติดตั้ง: ดับเบิลคลิก `uninstall.command`
 
 ### ติดตั้งส่วนขยายเบราว์เซอร์ (ปุ่ม “ดาวน์โหลดวิดีโอนี้”)
 ในแอปกด **ตั้งค่า → ติดตั้งใน Edge / ติดตั้งใน Chrome** แอปจะเปิดหน้าส่วนขยายให้ จากนั้น:
@@ -46,7 +59,7 @@ A free download manager for Windows: multi-connection downloads, YouTube & video
 - **ถ้า YouTube โหลดไม่ได้กะทันหัน:** กด **ตั้งค่า → อัปเดต yt-dlp** (YouTube เปลี่ยนระบบบ่อย)
 - **ปุ่มลัด:** `Ctrl+N` เพิ่มลิงก์ · `Delete` ลบ · `Ctrl+A` เลือกทั้งหมด · ดับเบิลคลิกเพื่อเปิดไฟล์
 - ไฟล์เก็บที่ `Downloads\SaiFahDL\<หมวด>` (เปลี่ยนได้ในตั้งค่า)
-- ถอนการติดตั้ง: Settings → Apps → SaiFah DL
+- ถอนการติดตั้ง: Windows: Settings → Apps → SaiFah DL · Mac: `uninstall.command`
 
 ## อัปเดตเวอร์ชันใหม่
 เมื่อมีเวอร์ชันใหม่ จะมีปุ่ม **อัปเดต** (มีจุดแดง) ขึ้นบนแถบเครื่องมือ กดแล้วกด **อัปเดตตอนนี้** โปรแกรมจะดาวน์โหลด ติดตั้ง และรีสตาร์ตเอง รายการที่โหลดค้างอยู่จะโหลดต่อให้
@@ -61,7 +74,7 @@ A free download manager for Windows: multi-connection downloads, YouTube & video
 ## ข้อจำกัด
 - เว็บที่ป้องกันด้วย DRM (Netflix, Disney+, Prime Video ฯลฯ) โหลดไม่ได้ และจะไม่รองรับ
 - วิดีโอถ่ายทอดสด (live) ยังไม่รองรับ
-- รองรับเฉพาะ Windows
+- รองรับ Windows และ macOS (ส่วนขยายใช้ได้กับ Chrome/Edge/Brave ไม่รองรับ Safari)
 
 ## ⚖️ การใช้งานอย่างรับผิดชอบ
 โปรแกรมนี้ทำมาเพื่อโหลดไฟล์ที่คุณมีสิทธิ์ใช้งาน เช่น ไฟล์สาธารณะ ผลงานของคุณเอง หรือคลิปที่เจ้าของอนุญาตให้ดาวน์โหลด
@@ -74,7 +87,7 @@ A free download manager for Windows: multi-connection downloads, YouTube & video
 
 ## English
 
-**SaiFah DL** (“lightning” in Thai) is a free, open-source download manager for Windows, built with plain Node.js (no npm dependencies).
+**SaiFah DL** (“lightning” in Thai) is a free, open-source download manager for Windows and macOS, built with plain Node.js (no npm dependencies).
 
 **Features**
 - Multi-connection segmented downloads (up to 32), with dynamic splitting: free connections take over half of the largest remaining part
@@ -87,11 +100,12 @@ A free download manager for Windows: multi-connection downloads, YouTube & video
 1. Install [Node.js](https://nodejs.org) 20+.
 2. Download this repo (Code → Download ZIP) and extract it.
 3. Double-click `install.cmd`. It fetches yt-dlp (official release) and ffmpeg (via winget), then creates Start menu and desktop shortcuts plus a start-with-Windows entry (skip that entry with `-NoStartup`).
+   **macOS:** extract the ZIP, then right-click `install.command` → Open. It installs Node.js (via Homebrew, or points you to nodejs.org), yt-dlp and ffmpeg, adds **SaiFah DL** to ~/Applications and a login item (skip with `bash install.command --no-startup`). Remove with `uninstall.command`.
 4. To get the browser extension: in the app, open Settings → *Install in Edge / Chrome*, turn on Developer mode, click **Load unpacked** and choose the `extension` folder.
 
 **Updates:** the app checks this repo's GitHub Releases and shows an **อัปเดต (Update)** button when a newer version exists; one click downloads, installs and restarts. The browser extension reloads itself to match. Maintainers publish with `.\release.ps1 1.3.0 "notes"`.
 
-**Limitations:** DRM-protected services (Netflix, Disney+, …) are not supported, and live streams are not supported yet. Windows only.
+**Limitations:** DRM-protected services (Netflix, Disney+, …) are not supported, and live streams are not supported yet. Windows and macOS (the extension works in Chrome, Edge and Brave; Safari is not supported).
 
 **Responsible use:** only download content you have the right to download. Downloading from YouTube may violate YouTube’s Terms of Service. Respect creators’ copyright.
 

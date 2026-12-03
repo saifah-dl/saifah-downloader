@@ -1,7 +1,7 @@
 {
   "name": "saifah-dl",
   "version": "1.2.0",
-  "description": "SaiFah DL - free multi-connection download manager for Windows with YouTube and video-site support",
+  "description": "SaiFah DL - free multi-connection download manager for Windows and macOS with YouTube and video-site support",
   "updateRepo": "saifah-dl/saifah-downloader",
   "main": "src/server.js",
   "type": "commonjs",

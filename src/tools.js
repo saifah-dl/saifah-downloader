@@ -9,8 +9,11 @@ const APP_ROOT = path.join(__dirname, '..');
 const cache = new Map();
 
 function candidates(name) {
-  const exe = name + '.exe';
+  const win = process.platform === 'win32';
+  const exe = win ? name + '.exe' : name;
   const list = [path.join(APP_ROOT, 'bin', exe)];
+  // apps started from Finder/launchd get a short PATH, so look in Homebrew's folders too
+  if (!win) list.push(path.join('/opt/homebrew/bin', exe), path.join('/usr/local/bin', exe));
   const local = process.env.LOCALAPPDATA || '';
   if (local) {
     list.push(path.join(local, 'Microsoft', 'WinGet', 'Links', exe));

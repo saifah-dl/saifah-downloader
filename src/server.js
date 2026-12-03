@@ -4,33 +4,28 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
-const { spawn, execFile } = require('child_process');
+const { spawn } = require('child_process');
 const { Manager, CATEGORIES } = require('./engine');
 const tools = require('./tools');
 const updater = require('./updater');
+const platform = require('./platform');
 const relaunched = process.argv.includes('--relaunch');
 
 const PORT = Number(process.env.SAIFAH_PORT) || 9615;
 const HOST = '127.0.0.1';
 const APP_URL = `http://${HOST}:${PORT}/`;
 const PUBLIC = path.join(__dirname, '..', 'public');
-const DATA_DIR = process.env.SAIFAH_DATA || path.join(process.env.APPDATA || os.homedir(), 'SaiFahDL');
+const DATA_DIR = process.env.SAIFAH_DATA || path.join(platform.dataRoot(), 'SaiFahDL');
 // keep the download list of installs made under the app's earlier name
 if (!process.env.SAIFAH_DATA) {
-  const old = path.join(process.env.APPDATA || os.homedir(), 'TurboDL');
+  const old = path.join(platform.dataRoot(), 'TurboDL');
   try { if (!fs.existsSync(DATA_DIR) && fs.existsSync(path.join(old, 'state.json'))) fs.renameSync(old, DATA_DIR); } catch {}
 }
 const shouldOpen = process.argv.includes('--open');
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 
-function openAppWindow() {
-  // Edge "app mode" gives a standalone window without browser chrome; fall back to default browser.
-  const edge = spawn('cmd.exe', ['/c', 'start', '', 'msedge', `--app=${APP_URL}`, '--window-size=1100,680'], { detached: true, stdio: 'ignore', windowsHide: true });
-  edge.on('exit', (code) => { if (code) spawn('cmd.exe', ['/c', 'start', '', APP_URL], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); });
-  edge.unref();
-}
+function openAppWindow() { platform.openAppWindow(APP_URL); }
 
 const manager = new Manager({ dataDir: DATA_DIR });
 const clients = new Set();
@@ -64,14 +59,6 @@ function readBody(req) {
     req.on('data', (c) => { size += c.length; if (size > 1e6) { reject(new Error('body too large')); req.destroy(); } else chunks.push(c); });
     req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(new Error('JSON ไม่ถูกต้อง')); } });
     req.on('error', reject);
-  });
-}
-
-function pickFolder(initial) {
-  const script = `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = 'เลือกโฟลเดอร์เก็บไฟล์ดาวน์โหลด'; $f.SelectedPath = $env:TDL_INITIAL; $f.ShowNewFolderButton = $true; $w = New-Object System.Windows.Forms.Form -Property @{TopMost=$true}; if ($f.ShowDialog($w) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; Write-Output $f.SelectedPath }`;
-  return new Promise((resolve) => {
-    execFile('powershell.exe', ['-NoProfile', '-STA', '-Command', script], { env: { ...process.env, TDL_INITIAL: initial || '' }, windowsHide: true, encoding: 'utf8' },
-      (err, out) => resolve(err ? '' : String(out).trim()));
   });
 }
 
@@ -117,9 +104,8 @@ async function api(req, res, origin, parts) {
   }
 
   if (resource === 'open-extension' && method === 'POST') {
-    spawn('explorer.exe', [path.join(tools.APP_ROOT, 'extension')], { detached: true, stdio: 'ignore' }).unref();
-    const browser = (await readBody(req)).browser === 'chrome' ? ['chrome', 'chrome://extensions'] : ['msedge', 'edge://extensions'];
-    spawn('cmd.exe', ['/c', 'start', '', ...browser], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    platform.openFolder(path.join(tools.APP_ROOT, 'extension'));
+    platform.openExtensionsPage((await readBody(req)).browser === 'chrome' ? 'chrome' : 'edge');
     return send(res, 200, { ok: true }, origin);
   }
 
@@ -134,7 +120,7 @@ async function api(req, res, origin, parts) {
   }
 
   if (resource === 'pick-folder' && method === 'POST') {
-    return send(res, 200, { path: await pickFolder(manager.settings.downloadDir) }, origin);
+    return send(res, 200, { path: await platform.pickFolder(manager.settings.downloadDir) }, origin);
   }
 
   if (resource === 'downloads') {
@@ -163,11 +149,11 @@ async function api(req, res, origin, parts) {
       if (action === 'pause') manager.pause(id);
       else if (action === 'resume') manager.resume(id);
       else if (action === 'redownload') return send(res, 200, await manager.redownload(id), origin);
-      else if (action === 'open' && d.status === 'completed') spawn('explorer.exe', [d.savePath], { detached: true, stdio: 'ignore' }).unref();
+      else if (action === 'open' && d.status === 'completed') platform.openFile(d.savePath);
       else if (action === 'folder') {
         const target = d.status === 'completed' ? d.savePath : (d.savePath ? d.savePath + '.tdl' : '');
-        if (target && fs.existsSync(target)) spawn('explorer.exe', [`/select,${target}`], { detached: true, stdio: 'ignore' }).unref();
-        else spawn('explorer.exe', [d.savePath ? path.dirname(d.savePath) : manager.settings.downloadDir], { detached: true, stdio: 'ignore' }).unref();
+        if (target && fs.existsSync(target)) platform.revealFile(target);
+        else platform.openFolder(d.savePath ? path.dirname(d.savePath) : manager.settings.downloadDir);
       } else return send(res, 400, { error: 'คำสั่งไม่รู้จัก' }, origin);
       return send(res, 200, { ok: true }, origin);
     }
@@ -175,7 +161,7 @@ async function api(req, res, origin, parts) {
 
   if (resource === 'open-dir' && method === 'POST') {
     fs.mkdirSync(manager.settings.downloadDir, { recursive: true });
-    spawn('explorer.exe', [manager.settings.downloadDir], { detached: true, stdio: 'ignore' }).unref();
+    platform.openFolder(manager.settings.downloadDir);
     return send(res, 200, { ok: true }, origin);
   }
 

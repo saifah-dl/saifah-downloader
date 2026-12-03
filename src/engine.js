@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { spawn } = require('child_process');
 const { findTool, isPageSite, formatFor, cleanError } = require('./tools');
+const platform = require('./platform');
 
 const MIN_SPLIT = 512 * 1024;           // don't split segments smaller than this
 const MAX_RETRIES = 8;
@@ -111,7 +112,7 @@ function seqIv(seq) { const b = Buffer.alloc(16); b.writeUInt32BE(seq >>> 0, 12)
 // Copy streams into an .mp4 container (no re-encoding) if ffmpeg is available.
 function remux(input, output) {
   return new Promise((resolve) => {
-    require('child_process').execFile('ffmpeg', ['-v', 'error', '-y', '-i', input, '-c', 'copy', '-bsf:a', 'aac_adtstoasc', output], { windowsHide: true, timeout: 600000 },
+    require('child_process').execFile(findTool('ffmpeg') || 'ffmpeg', ['-v', 'error', '-y', '-i', input, '-c', 'copy', '-bsf:a', 'aac_adtstoasc', output], { windowsHide: true, timeout: 600000 },
       (err) => { if (err) fs.rm(output, { force: true }, () => resolve(false)); else resolve(true); });
   });
 }
@@ -429,7 +430,7 @@ class Download extends EventEmitter {
   killProc() {
     if (!this.proc) return;
     // kill the whole tree: yt-dlp may have started ffmpeg
-    try { spawn('taskkill', ['/pid', String(this.proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch {}
+    platform.killTree(this.proc.pid);
     this.proc = null;
   }
 
@@ -467,7 +468,7 @@ class Download extends EventEmitter {
     let errText = '';
     let finalPath = '';
     const code = await new Promise((resolve) => {
-      const p = this.proc = spawn(bin, args, { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
+      const p = this.proc = spawn(bin, args, { ...platform.treeSpawnOptions, env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
       let buf = '';
       p.stdout.on('data', (chunk) => {
         buf += chunk.toString('utf8');
