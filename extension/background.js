@@ -215,6 +215,29 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     });
     return true;
   }
+  if (msg.type === 'tdl-candidates') {
+    // video links found in the page's HTML: check them like sniffed network responses
+    ensureLoaded().then(async () => {
+      const e = tabEntry(tabId);
+      for (const url of (msg.urls || []).slice(0, 40)) {
+        let u; try { u = new URL(url); } catch { continue; }
+        if (UNSUPPORTED_HOSTS.test(u.hostname) || e.skip.has(url)) continue;
+        if (/\.m3u8$/i.test(u.pathname)) { await inspectPlaylist(tabId, url); continue; }
+        e.skip.add(url);
+        let size = 0, ct = '';
+        try {
+          const r = await fetch(url, { method: 'HEAD', credentials: 'include', signal: AbortSignal.timeout(5000) });
+          if (!r.ok) continue;
+          size = Number(r.headers.get('content-length')) || 0; ct = (r.headers.get('content-type') || '').toLowerCase();
+        } catch { continue; }
+        if (ct.startsWith('text/') || (size && size < 200 * 1024)) continue; // not a real video (thumbnail, ad, error page)
+        const ext = (MEDIA_EXT.exec(u.pathname.toLowerCase()) || [, 'mp4'])[1].toUpperCase();
+        addItem(tabId, { key: url, url, kind: 'file', format: ext, quality: size ? fmtSize(size) : '', size });
+      }
+      reply({ ok: true });
+    });
+    return true;
+  }
   if (msg.type === 'tdl-info') {
     fetch(`${APP}/api/video-info?url=${encodeURIComponent(msg.url)}`)
       .then(async (r) => { const j = await r.json(); reply(r.ok ? { ok: true, ...j } : { ok: false, error: j.error }); })

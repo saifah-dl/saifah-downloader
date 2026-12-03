@@ -48,13 +48,14 @@
     const items = itemsFor(p.video);
     const t = esc(title());
     let html = '';
+    if (!items.length && !blocked) scanPageForMedia();
     if (!items.length || blocked) {
       // No direct file (or a site like YouTube): ask the app (yt-dlp) for the qualities of this page.
       const info = pageInfo[location.href];
       if (!info) { loadInfo(p); html = '<div class="note">⏳ กำลังดึงรายการความละเอียด…</div>'; }
       else if (info.loading) html = '<div class="note">⏳ กำลังดึงรายการความละเอียด…</div>';
       else if (info.error === 'offline') html = '<div class="note">เปิดโปรแกรม SaiFah DL ก่อน แล้วกดปุ่มนี้อีกครั้ง</div>';
-      else if (info.error || !info.items.length) html = `<div class="note">${esc(info.error || 'ไม่พบวิดีโอในหน้านี้')}${items.length ? '' : ' — ลองกดเล่นวิดีโอสักครู่ แล้วเปิดเมนูนี้อีกครั้ง'}</div>`;
+      else if (info.error || !info.items.length) html = blocked ? `<div class="note">${esc(info.error || 'ไม่พบวิดีโอในหน้านี้')}</div>` : '<div class="note">▶ กดเล่นวิดีโอก่อนสักครู่ รายการความละเอียดจะขึ้นที่นี่เอง</div>';
       else {
         const list = info.items;
         const name = esc((info.title || title()).slice(0, 70));
@@ -77,6 +78,24 @@
     }
     p.menu.innerHTML = html;
     p.menu._items = items;
+  }
+
+  // Look for video links written in the page itself (player settings, <source> tags), so
+  // the menu can list a video before it has been played.
+  const MEDIA_URL = /https?:\/\/[^\s"'<>\\]+?\.(?:m3u8|mp4|webm|m4v|mov)(?:\?[^\s"'<>\\]*)?(?=[\s"'<>\\]|$)/gi;
+  let lastPageScan = 0;
+  function scanPageForMedia() {
+    if (Date.now() - lastPageScan < 3000) return;
+    lastPageScan = Date.now();
+    const found = new Set();
+    const add = (u) => { try { const x = new URL(u, location.href); if (/^https?:$/.test(x.protocol)) found.add(x.href); } catch {} };
+    for (const el of document.querySelectorAll('video[src], source[src], video source[src]')) add(el.getAttribute('src'));
+    for (const v of document.querySelectorAll('video')) if (/^https?:/i.test(v.currentSrc || '')) add(v.currentSrc);
+    let html = '';
+    try { html = document.documentElement.innerHTML.slice(0, 3e6); } catch {}
+    html = html.replace(/\\u002[fF]/g, '/').replace(/\\\//g, '/').replace(/&amp;/g, '&');
+    for (const m of html.matchAll(MEDIA_URL)) { add(m[0]); if (found.size > 40) break; }
+    if (found.size) chrome.runtime.sendMessage({ type: 'tdl-candidates', urls: [...found] }, () => void chrome.runtime.lastError);
   }
 
   const pageInfo = {};
@@ -173,4 +192,5 @@
   });
   chrome.storage.onChanged.addListener((c) => { if (c.videoPanel) { enabled = c.videoPanel.newValue !== false; scan(); } });
   scan();
+  setTimeout(scanPageForMedia, 2000);
 })();
