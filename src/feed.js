@@ -4,6 +4,7 @@
 // Uses yt-dlp for sites it knows (YouTube channels, playlists …) and an HTML reader for the rest.
 
 const { findTool, run, isPageSite } = require('./tools');
+const { isAd } = require('./adblock');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
 const MAX = 120;
@@ -50,7 +51,7 @@ function readHtml(html, pageUrl) {
     const href = attr(tag, 'href');
     if (!href || /^(#|javascript:|mailto:)/i.test(href)) continue;
     let u; try { u = new URL(href, base); } catch { continue; }
-    if (!/^https?:$/.test(u.protocol) || !u.hostname.replace(/^www\./, '').endsWith(host)) continue;
+    if (!/^https?:$/.test(u.protocol) || !u.hostname.replace(/^www\./, '').endsWith(host) || isAd(u.href)) continue;
     u.hash = '';
     if (u.pathname === '/' || u.href === base.href) continue;
     const inner = m[2];
@@ -61,7 +62,7 @@ function readHtml(html, pageUrl) {
       .map((s) => clean(s)).filter((s) => s && s.length >= 2).sort((a, b) => b.length - a.length)[0] || '';
     const it = byUrl.get(u.href) || { url: u.href, title: '', thumb: '', duration: '', order: byUrl.size, shape: shape(u) };
     if (title.length > it.title.length && title.length < 300) it.title = title;
-    if (!it.thumb && img) { try { it.thumb = new URL(img.src, base).href; } catch {} }
+    if (!it.thumb && img) { try { const th = new URL(img.src, base).href; if (!isAd(th)) it.thumb = th; } catch {} }
     if (!it.duration && dur) it.duration = dur;
     byUrl.set(u.href, it);
   }
@@ -94,7 +95,7 @@ async function readWithYtdlp(url) {
       const th = e.thumbnail || (Array.isArray(e.thumbnails) && e.thumbnails.length ? e.thumbnails[e.thumbnails.length - 1].url : '')
         || (e.ie_key === 'Youtube' && e.id ? `https://i.ytimg.com/vi/${e.id}/mqdefault.jpg` : '');
       return { url: link, title: e.title || link, thumb: th, duration: fmtDur(e.duration) };
-    }).filter((e) => /^https?:/i.test(e.url)),
+    }).filter((e) => /^https?:/i.test(e.url) && !isAd(e.url)),
   };
 }
 

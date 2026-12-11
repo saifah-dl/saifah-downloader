@@ -6,6 +6,7 @@
 const path = require('path');
 const { CATEGORIES, categoryOf } = require('./engine');
 const { isPageSite } = require('./tools');
+const { isAd } = require('./adblock');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
 const SKIP_EXT = new Set(['ts', 'txt', 'csv']); // HLS fragments and stray text files clutter the list
@@ -79,11 +80,19 @@ async function grab(pageUrl, { cookie } = {}) {
 
   const html = (await res.text()).slice(0, 8e6);
   const title = decode((/<title[^>]*>([^<]*)<\/title>/i.exec(html) || [, ''])[1]).replace(/\s+/g, ' ').trim();
+  // pictures wrapped in a link to another website are banner ads
+  const offsite = new Set();
+  const pageHost = new URL(finalUrl).hostname.replace(/^www\./, '');
+  for (const m of decode(html).matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]{0,3000}?)<\/a>/gi)) {
+    let h; try { h = new URL(m[1], finalUrl).hostname.replace(/^www\./, ''); } catch { continue; }
+    if (!h || h.endsWith(pageHost) || pageHost.endsWith(h)) continue;
+    for (const s of collectUrls(m[2], finalUrl)) offsite.add(s);
+  }
   const items = [];
   const seen = new Set();
   for (const u of collectUrls(html, finalUrl)) {
     const ext = extOf(u);
-    if (!KNOWN.has(ext)) continue;
+    if (!KNOWN.has(ext) || isAd(u) || offsite.has(u)) continue; // ads and banners are never listed
     const key = u.replace(/[?#].*$/, '');
     if (seen.has(key)) continue;
     seen.add(key);

@@ -85,6 +85,16 @@ const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|flv|avi|wmv|3gp|mp3|m4a|ogg|opus|wav|
 const FRAGMENT = /\.(ts|m4s|aac|vtt|webvtt|key)$/i;
 const UNSUPPORTED_HOSTS = /(^|\.)(googlevideo\.com|youtube\.com|nflxvideo\.net|netflix\.com)$/i;
 
+// Ads (pre-roll videos, banners) are never listed. Same lists as src/adblock.js in the app.
+const AD_HOSTS = ["doubleclick.net","googlesyndication.com","googleadservices.com","adservice.google.com","google-analytics.com","googletagmanager.com","googletagservices.com","adnxs.com","adsrvr.org","amazon-adsystem.com","criteo.com","criteo.net","taboola.com","outbrain.com","pubmatic.com","rubiconproject.com","openx.net","casalemedia.com","smartadserver.com","adform.net","yieldmo.com","moatads.com","scorecardresearch.com","facebook.net","exoclick.com","exosrv.com","exdynsrv.com","trafficjunky.com","trafficjunky.net","trafficstars.com","tsyndicate.com","juicyads.com","popads.net","popcash.net","propellerads.com","adsterra.com","adsterratech.com","hilltopads.net","clickadu.com","adcash.com","ero-advertising.com","plugrush.com","trafficfactory.biz","realsrv.com","magsrv.com","adspyglass.com","a-ads.com","adskeeper.com","mgid.com","revcontent.com","bidvertiser.com","zeropark.com","onclickads.net","onclkds.com","admaven.com","ad-maven.com","richpush.co","pushground.com","twinred.com","tubecorporate.com","crakrevenue.com","awempire.com","livejasmin.com","stripchat.com","chaturbate.com","bongacams.com","stripcash.com","adtng.com","syndication.exosrv.com"];
+const AD_PATH = new RegExp(String.raw`(^|[\/_.-])(ads?|adv|advert|adverts|advertis\w*|banners?|sponsor\w*|promo|promos|affiliates?|popunder|popup|interstitial|preroll|pre-roll|vast|vpaid|adserver|adframe|adimg|ad[-_]?banner|ad[-_]?slot|tracking|pixel|beacon|1x1|casino|bet\d*|gamble)([\/_.?=-]|$)`, 'i');
+function isAd(u) {
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  if (AD_HOSTS.some((d) => host === d || host.endsWith('.' + d))) return true;
+  let p = u.pathname; try { p = decodeURIComponent(p); } catch {}
+  return AD_PATH.test(p);
+}
+
 const tabMedia = new Map(); // tabId -> { items: [], skip: Set(url) , blocked: bool }
 let loaded = false;
 async function ensureLoaded() {
@@ -175,6 +185,7 @@ chrome.webRequest.onHeadersReceived.addListener((d) => {
   let u; try { u = new URL(d.url); } catch { return; }
   const p = u.pathname.toLowerCase();
   if (FRAGMENT.test(p) || ct === 'video/mp2t' || ct === 'video/iso.segment') return;
+  if (isAd(u)) return; // ad videos / banners
 
   if (UNSUPPORTED_HOSTS.test(u.hostname) && (ct.startsWith('video/') || ct.startsWith('audio/') || /videoplayback/.test(p))) {
     ensureLoaded().then(() => { const e = tabEntry(d.tabId); if (!e.blocked) { e.blocked = true; publish(d.tabId); } });
@@ -221,7 +232,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       const e = tabEntry(tabId);
       for (const url of (msg.urls || []).slice(0, 40)) {
         let u; try { u = new URL(url); } catch { continue; }
-        if (UNSUPPORTED_HOSTS.test(u.hostname) || e.skip.has(url)) continue;
+        if (UNSUPPORTED_HOSTS.test(u.hostname) || isAd(u) || e.skip.has(url)) continue;
         if (/\.m3u8$/i.test(u.pathname)) { await inspectPlaylist(tabId, url); continue; }
         e.skip.add(url);
         let size = 0, ct = '';
