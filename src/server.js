@@ -112,7 +112,7 @@ async function api(req, res, origin, parts) {
 
   if (resource === 'feed' && method === 'POST') {
     const r = await feed.feed(String((await readBody(req)).url || '').trim());
-    for (const it of r.items) it.downloaded = manager.wasDownloaded(it.url);
+    for (const it of r.items) it.downloaded = manager.wasDownloaded(it.url, it.title);
     return send(res, 200, r, origin);
   }
 

@@ -575,6 +575,7 @@ $('#siteCards').addEventListener('click', async (e) => {
   const it = site.items[Number(b.dataset.dl)];
   const d = dlFor(it.url);
   if (d && d.status !== 'completed' && d.status !== 'error') { toast('คลิปนี้อยู่ในรายการดาวน์โหลดแล้ว'); return; }
+  if ((it.downloaded || (d && d.status === 'completed')) && !confirm('คลิปนี้เคยโหลดแล้ว (ชื่อหรือลิงก์ตรงกัน)\n\n' + it.title + '\n\nต้องการโหลดซ้ำอีกครั้งหรือไม่?')) return;
   b.disabled = true;
   try { await api('downloads', { method: 'POST', body: { url: it.url, referer: site.page || site.url } }); toast('เพิ่ม: ' + it.title.slice(0, 50)); }
   catch (err) { toast(err.message); b.disabled = false; }

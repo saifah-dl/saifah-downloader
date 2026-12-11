@@ -651,8 +651,19 @@ class Manager extends EventEmitter {
       return (u.hostname.replace(/^www\./, '').toLowerCase() + u.pathname.replace(/\/+$/, '') + u.search);
     } catch { return ''; }
   }
+  // clip names are compared without extension, quality tags, punctuation, spaces or case
+  static nameKey(name) {
+    const s = String(name || '').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/\[[^\]]*\]|\((?:\d+|\d{3,4}p)\)/g, '')
+      .toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '');
+    return s.length >= 4 ? 'name:' + s.slice(0, 120) : '';
+  }
   remember(...urls) { for (const x of urls) { const k = x && Manager.historyKey(x); if (k) this.history.add(k); } }
-  wasDownloaded(url) { return this.history.has(Manager.historyKey(url)); }
+  rememberName(name) { const k = Manager.nameKey(name); if (k) this.history.add(k); }
+  wasDownloaded(url, title) {
+    if (this.history.has(Manager.historyKey(url))) return true;
+    const k = title && Manager.nameKey(title);
+    return !!k && this.history.has(k);
+  }
   stateData() {
     return { settings: this.settings, history: [...this.history].slice(-5000), downloads: [...this.downloads.values()].map((d) => d.toJSON()) };
   }
@@ -666,9 +677,9 @@ class Manager extends EventEmitter {
         if (d.status === 'downloading') d.status = 'queued';
         for (const s of d.segments || []) delete s._busy;
         this.downloads.set(d.id, new Download(this, d));
-        if (d.status === 'completed') this.remember(d.url, d.referer);
+        if (d.status === 'completed') { this.remember(d.url, d.referer); this.rememberName(d.filename); }
       }
-      this.remember(...(raw.history || []).map((k) => 'https://' + k));
+      for (const k of raw.history || []) if (String(k).startsWith('name:')) this.history.add(k); else this.remember('https://' + k);
     } catch {}
     this.throttle.limit = this.settings.speedLimitKB * 1024;
     setInterval(() => this.tick(), 1000).unref();
@@ -718,7 +729,7 @@ class Manager extends EventEmitter {
   }
 
   changed(d) {
-    if (d.status === 'completed') this.remember(d.url, d.referer);
+    if (d.status === 'completed') { this.remember(d.url, d.referer); this.rememberName(d.filename); }
     this.emit('update', d.view());
   }
 
