@@ -29,6 +29,8 @@ if ($LASTEXITCODE -ne 0) { throw 'การทดสอบไม่ผ่าน 
 node test/update-test.js
 if ($LASTEXITCODE -ne 0) { throw 'การทดสอบระบบอัปเดตไม่ผ่าน ยกเลิกการปล่อยเวอร์ชัน' }
 
+# git prints warnings and progress on stderr; don't let PowerShell treat them as errors
+$ErrorActionPreference = 'Continue'
 git add -A
 git commit -m "Release v$Version"
 git tag "v$Version"
