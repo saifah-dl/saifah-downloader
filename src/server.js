@@ -9,6 +9,7 @@ const { Manager, CATEGORIES } = require('./engine');
 const tools = require('./tools');
 const updater = require('./updater');
 const platform = require('./platform');
+const grabber = require('./grabber');
 const relaunched = process.argv.includes('--relaunch');
 
 const PORT = Number(process.env.SAIFAH_PORT) || 9615;
@@ -101,6 +102,11 @@ async function api(req, res, origin, parts) {
     const target = new URL(req.url, APP_URL).searchParams.get('url') || '';
     if (!/^https?:\/\//i.test(target)) throw new Error('ลิงก์ไม่ถูกต้อง');
     return send(res, 200, await tools.videoInfo(target), origin);
+  }
+
+  if (resource === 'grab' && method === 'POST') {
+    const body = await readBody(req);
+    return send(res, 200, await grabber.grab(String(body.url || '').trim(), { cookie: body.cookie }), origin);
   }
 
   if (resource === 'open-extension' && method === 'POST') {

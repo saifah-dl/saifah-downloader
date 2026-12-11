@@ -21,6 +21,7 @@ A free download manager for Windows and macOS: multi-connection downloads, YouTu
 | 🟢 **ปุ่มบนวิดีโอ** | ส่วนขยายสำหรับ Edge/Chrome แสดงปุ่ม “ดาวน์โหลดวิดีโอนี้” บนวิดีโอทุกเว็บ พร้อมรายการความละเอียดให้เลือก |
 | 📺 **สตรีม HLS (.m3u8)** | โหลดวิดีโอแบบสตรีม รวมถึงแบบเข้ารหัส AES-128 แล้วรวมเป็นไฟล์ MP4 ไฟล์เดียว |
 | 🧲 **ดักการดาวน์โหลด** | กดดาวน์โหลดในเบราว์เซอร์แล้วไฟล์มาเข้าแอปเอง ส่งคุกกี้มาด้วย จึงโหลดไฟล์ที่ต้องล็อกอินได้ |
+| 🌐 **ดึงไฟล์จากหน้าเว็บ** | ใส่ลิงก์หน้าเว็บ โปรแกรมจะแสดงไฟล์ทั้งหมดในหน้านั้น (วิดีโอ เพลง รูป เอกสาร ไฟล์บีบอัด โปรแกรม) ติ๊กเลือกแล้วโหลดทีเดียว |
 | 🗂️ **จัดหมวดหมู่อัตโนมัติ** | แยกโฟลเดอร์วิดีโอ / เพลง / เอกสาร / โปรแกรม … มีคิว และจำกัดความเร็วได้ |
 
 ## ติดตั้งบน Windows
@@ -55,6 +56,7 @@ A free download manager for Windows and macOS: multi-connection downloads, YouTu
 
 ## วิธีใช้
 - **เพิ่มลิงก์:** กด **เพิ่มลิงก์** หรือ `Ctrl+V` ในหน้าต่างแอป หรือลากลิงก์มาวาง ใส่ได้หลายลิงก์พร้อมกัน
+- **ดึงจากเว็บ:** กด **ดึงจากเว็บ** (`Ctrl+G`) ใส่ลิงก์หน้าเว็บ กด **ค้นหาไฟล์** แล้วเลือกตามประเภทหรือติ๊ก **เลือกทั้งหมด** แล้วกด **ดาวน์โหลดที่เลือก**
 - **YouTube:** วางลิงก์คลิปแล้วเลือกคุณภาพ หรือกดปุ่มเขียวบนวิดีโอในเบราว์เซอร์
 - **ถ้า YouTube โหลดไม่ได้กะทันหัน:** กด **ตั้งค่า → อัปเดต yt-dlp** (YouTube เปลี่ยนระบบบ่อย)
 - **ปุ่มลัด:** `Ctrl+N` เพิ่มลิงก์ · `Delete` ลบ · `Ctrl+A` เลือกทั้งหมด · ดับเบิลคลิกเพื่อเปิดไฟล์
@@ -94,6 +96,7 @@ A free download manager for Windows and macOS: multi-connection downloads, YouTu
 - Pause/resume, which survives restarts; automatic retries; queue; global speed limit; files sorted into folders by type
 - YouTube and 1000+ video sites via [yt-dlp](https://github.com/yt-dlp/yt-dlp): pick 4K/1080p/720p/… or audio-only MP3
 - HLS (`.m3u8`) streams, including AES-128-encrypted ones, merged into a single file (remuxed to MP4 when ffmpeg is present)
+- Grab from a web page (Ctrl+G): list every file a page links to, filter by type, tick and download them all at once
 - Edge/Chrome extension: catches browser downloads (with cookies) and puts a floating **download this video** button with a quality menu on every video
 
 **Install**

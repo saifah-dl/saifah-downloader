@@ -309,3 +309,89 @@ $('#formUpdate').addEventListener('submit', async (e) => {
 api('settings').then((s) => { state.settings = s; });
 api('update').then(showUpdateBadge).catch(() => {});
 connect();
+
+// ---------- grab files from a web page ----------
+const grab = { items: [], cat: 'all', checked: new Set(), page: '' };
+const SMALL = 50 * 1024;
+function grabVisible() {
+  const q = $('#grabFilter').value.trim().toLowerCase();
+  const hideSmall = $('#grabHideSmall').checked;
+  return grab.items.filter((it) => (grab.cat === 'all' || it.category === grab.cat)
+    && (!q || it.name.toLowerCase().includes(q) || it.url.toLowerCase().includes(q))
+    && !(hideSmall && it.size > 0 && it.size < SMALL));
+}
+function renderGrab() {
+  const hideSmall = $('#grabHideSmall').checked;
+  const base = grab.items.filter((it) => !(hideSmall && it.size > 0 && it.size < SMALL));
+  const counts = {};
+  for (const it of base) counts[it.category] = (counts[it.category] || 0) + 1;
+  const chip = (key, label, n) => `<button type="button" class="chip${grab.cat === key ? ' on' : ''}" data-cat="${esc(key)}">${label} <b>${n}</b></button>`;
+  $('#grabCats').innerHTML = chip('all', 'ทั้งหมด', base.length)
+    + Object.keys(EXT_COLORS).filter((c) => counts[c]).map((c) => chip(c, `${CAT_ICON[c]} ${c}`, counts[c])).join('');
+  const vis = grabVisible();
+  $('#grabList').innerHTML = vis.length ? vis.map((it) => {
+    const i = grab.items.indexOf(it);
+    return `<label class="grab-item" title="${esc(it.url)}"><input type="checkbox" data-i="${i}"${grab.checked.has(i) ? ' checked' : ''}>
+      <span class="ext" style="background:${EXT_COLORS[it.category] || '#64748b'}">${esc(it.ext || '?')}</span>
+      <span class="gname">${esc(it.name)}</span><span class="gsize">${it.size > 0 ? fmtBytes(it.size) : ''}</span></label>`;
+  }).join('') : '<p class="hint" style="padding:14px">ไม่มีไฟล์ในหมวดนี้</p>';
+  $('#grabAll').checked = vis.length > 0 && vis.every((it) => grab.checked.has(grab.items.indexOf(it)));
+  const n = grab.checked.size;
+  $('#grabDownload').disabled = !n;
+  $('#grabDownload').textContent = n ? `ดาวน์โหลดที่เลือก (${n})` : 'ดาวน์โหลดที่เลือก';
+}
+function openGrab(prefill) {
+  $('#grabErr').textContent = '';
+  if (prefill) $('#grabUrl').value = prefill;
+  $('#dlgGrab').showModal();
+  $('#grabUrl').focus(); $('#grabUrl').select();
+}
+$('#btnGrab').onclick = async () => {
+  let pre = '';
+  try { pre = extractUrls(await navigator.clipboard.readText())[0] || ''; } catch {}
+  openGrab(pre && !$('#grabUrl').value ? pre : '');
+};
+$('#formGrab').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const url = extractUrls($('#grabUrl').value)[0];
+  if (!url) { $('#grabErr').textContent = 'ใส่ลิงก์ที่ขึ้นต้นด้วย http:// หรือ https://'; return; }
+  const go = $('#grabGo');
+  go.disabled = true; go.textContent = 'กำลังค้นหา…'; $('#grabErr').textContent = '';
+  try {
+    const r = await api('grab', { method: 'POST', body: { url } });
+    grab.items = r.items; grab.page = r.page; grab.cat = 'all'; grab.checked = new Set();
+    $('#grabFilter').value = '';
+    $('#grabVideo').hidden = !r.pageSite;
+    $('#grabResult').hidden = false;
+    if (!r.items.length && !r.pageSite) $('#grabErr').textContent = 'ไม่พบไฟล์ให้ดาวน์โหลดในหน้านี้ (บางเว็บสร้างลิงก์ด้วยสคริปต์ ลองใช้ปุ่มของส่วนขยายในเบราว์เซอร์แทน)';
+    renderGrab();
+  } catch (err) { $('#grabErr').textContent = err.message; }
+  finally { go.disabled = false; go.textContent = 'ค้นหาไฟล์'; }
+});
+$('#grabCats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) { grab.cat = b.dataset.cat; renderGrab(); } });
+$('#grabFilter').addEventListener('input', renderGrab);
+$('#grabHideSmall').addEventListener('change', renderGrab);
+$('#grabList').addEventListener('change', (e) => {
+  const i = Number(e.target.dataset.i); if (Number.isNaN(i)) return;
+  e.target.checked ? grab.checked.add(i) : grab.checked.delete(i);
+  renderGrab();
+});
+$('#grabAll').addEventListener('change', (e) => {
+  for (const it of grabVisible()) { const i = grab.items.indexOf(it); e.target.checked ? grab.checked.add(i) : grab.checked.delete(i); }
+  renderGrab();
+});
+$('#grabAsVideo').onclick = async () => {
+  try { await api('downloads', { method: 'POST', body: { url: grab.page, kind: 'ytdlp', startPaused: $('#grabLater').checked } }); toast('เพิ่มวิดีโอของหน้านี้แล้ว'); }
+  catch (err) { $('#grabErr').textContent = err.message; }
+};
+$('#grabDownload').onclick = async () => {
+  const urls = [...grab.checked].sort((a, b) => a - b).map((i) => grab.items[i].url);
+  if (!urls.length) return;
+  try {
+    await api('downloads', { method: 'POST', body: { urls, referer: grab.page, startPaused: $('#grabLater').checked } });
+    $('#dlgGrab').close();
+    state.filter = 'all';
+    toast(`เพิ่ม ${urls.length} ไฟล์แล้ว`);
+  } catch (err) { $('#grabErr').textContent = err.message; }
+};
+document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase() === 'g' && !document.querySelector('dialog[open]')) { e.preventDefault(); $('#btnGrab').click(); } });
