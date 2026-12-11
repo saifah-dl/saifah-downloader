@@ -575,7 +575,7 @@ function renderCards() {
   const fresh = show.filter(([it]) => it.isNew && !isDone(it));
   const rest = show.filter(([it]) => !(it.isNew && !isDone(it)));
   const nNew = site.items.filter((it) => it.isNew).length, nDone = site.items.filter(isDone).length;
-  const pg = site.pager && site.pager.page ? `หน้า ${site.pager.page}${site.pager.last ? ' / ' + site.pager.last : ''} · ` : '';
+  const pg = site.pager && site.pager.page && (site.pager.next || site.pager.prev) ? `หน้า ${site.pager.page}${site.pager.last ? ' / ' + site.pager.last : ''} · ` : '';
   $('#siteInfo').textContent = `${site.title ? site.title.slice(0, 50) + ' · ' : ''}${pg}${site.items.length} คลิป · ใหม่ ${nNew} · โหลดแล้ว ${nDone}${site.firstVisit ? ' · เปิดครั้งแรก (ครั้งหน้าคลิปที่เพิ่มขึ้นจะมีป้าย “ใหม่”)' : ''}`;
   el.innerHTML = (fresh.length ? `<div class="sec">🆕 คลิปใหม่ตั้งแต่ครั้งที่แล้ว (${fresh.length})</div>` + fresh.map(([it, i]) => cardHtml(it, i)).join('') + (rest.length ? '<div class="sec">คลิปทั้งหมด</div>' : '') : '')
     + rest.map(([it, i]) => cardHtml(it, i)).join('')

@@ -76,7 +76,7 @@ function readHtml(html, pageUrl) {
 
 // Page links of a listing: "Next Page »", "ถัดไป", rel=next, or the numbered pager (1 2 … 101).
 function pageNo(u) {
-  const m = /\/page\/(\d+)/i.exec(u.pathname) || /[?&](?:page|paged|p|pg)=(\d+)/i.exec(u.search) || /[-_/](\d+)\/?$/.exec(u.pathname);
+  const m = /\/page\/(\d+)/i.exec(u.pathname) || /[?&](?:page|paged|p|pg)=(\d+)/i.exec(u.search);
   return m ? Number(m[1]) : 1;
 }
 function readPager(html, pageUrl) {

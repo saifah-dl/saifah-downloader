@@ -28,10 +28,10 @@ const titleOf = (html) => {
 
 // Players that load the stream address from a JSON file instead of writing it in the page.
 const PLAYERS = [
-  { // player.hlsbroadcast.com/view?s=ID → codeview.hlsbroadcast.com/ID.json { r2_url }
-    test: /hlsbroadcast\.com\/view\?s=([A-Za-z0-9_-]+)/i,
+  { // player.<host>/view?s=ID → codeview.<host>/ID.json { r2_url }
+    test: /^https:\/\/player\.([a-z0-9.-]+)\/view\?s=([A-Za-z0-9_-]+)/i,
     async resolve(m, frameUrl) {
-      const { body } = await get(`https://codeview.hlsbroadcast.com/${m[1]}.json`, frameUrl, true);
+      const { body } = await get(`https://codeview.${m[1]}/${m[2]}.json`, frameUrl, true);
       return body && body.r2_url;
     },
   },
