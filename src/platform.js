@@ -57,10 +57,28 @@ function openFile(file) {
   else launch(isMac ? 'open' : 'xdg-open', [file]);
 }
 
-// Open a web page in the default browser.
+// Installed Chrome (then Edge) on Windows, so pages open as a new tab there.
+function winBrowser() {
+  const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean);
+  for (const rel of [['Google', 'Chrome', 'Application', 'chrome.exe'], ['Microsoft', 'Edge', 'Application', 'msedge.exe']]) {
+    for (const r of roots) { const p = path.join(r, ...rel); if (fs.existsSync(p)) return p; }
+  }
+  return null;
+}
+
+// Open a web page as a new tab in Chrome (Edge if Chrome isn't installed, else the default browser).
 function openUrl(url) {
-  if (isWin) launch('rundll32.exe', ['url.dll,FileProtocolHandler', url]);
-  else launch(isMac ? 'open' : 'xdg-open', [url]);
+  if (isWin) {
+    const b = winBrowser();
+    if (b) launch(b, [url]); else launch('rundll32.exe', ['url.dll,FileProtocolHandler', url]);
+    return;
+  }
+  if (isMac) {
+    const app = ['Google Chrome', 'Microsoft Edge'].map(macApp).find(Boolean);
+    launch('open', app ? ['-a', app, url] : [url]);
+    return;
+  }
+  launch('xdg-open', [url]);
 }
 
 // Open a folder in Explorer / Finder.

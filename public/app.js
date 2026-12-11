@@ -431,7 +431,12 @@ $('#grabSites').addEventListener('click', async (e) => {
   const del = e.target.closest('[data-del]');
   if (del) { const list = sites().slice(); list.splice(Number(del.dataset.del), 1); await saveSites(list); return; }
   const b = e.target.closest('[data-site]');
-  if (b) { $('#grabUrl').value = sites()[Number(b.dataset.site)].url; renderSites(); $('#formGrab').requestSubmit(); }
+  if (b) {
+    const url = sites()[Number(b.dataset.site)].url;
+    $('#grabUrl').value = url; renderSites();
+    api('open-url', { method: 'POST', body: { url } }).catch(() => {}); // open it as a Chrome tab
+    $('#formGrab').requestSubmit(); // and list its files here
+  }
 });
 $('#grabSave').onclick = async () => {
   const url = extractUrls($('#grabUrl').value)[0];
@@ -450,5 +455,5 @@ $('#grabSave').onclick = async () => {
 $('#grabOpen').onclick = async () => {
   const url = extractUrls($('#grabUrl').value)[0];
   if (!url) { $('#grabErr').textContent = 'ใส่ลิงก์เว็บก่อน'; return; }
-  try { await api('open-url', { method: 'POST', body: { url } }); toast('เปิดเว็บในเบราว์เซอร์แล้ว'); } catch (err) { $('#grabErr').textContent = err.message; }
+  try { await api('open-url', { method: 'POST', body: { url } }); toast('เปิดเว็บเป็นแท็บใหม่ใน Chrome แล้ว'); } catch (err) { $('#grabErr').textContent = err.message; }
 };
