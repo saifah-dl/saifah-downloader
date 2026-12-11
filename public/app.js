@@ -81,6 +81,13 @@ function renderSidebar() {
     + `<h3>เว็บวิดีโอ</h3>${siteList.map(siteBtn).join('')}<button class="nav" data-goto-site="new"><span>＋</span><span>เพิ่มเว็บวิดีโอ</span></button>`;
 }
 
+// "ที่เก็บ" column: the folder a file is saved in; click it to show the file in Explorer/Finder
+function whereHtml(d) {
+  if (!d.savePath) return '';
+  const parts = d.savePath.split(/[\\/]/); parts.pop();
+  const folder = parts.slice(-3).filter(Boolean).join(' › ') || d.savePath; // e.g. Downloads › TurboDL › วิดีโอ
+  return `<button type="button" class="where" data-where="${d.id}" title="${esc(d.savePath)}&#10;กดเพื่อเปิดโฟลเดอร์และชี้ไฟล์นี้"><span dir="ltr">📁 ${esc(folder)}</span></button>`;
+}
 function rowHtml(d) {
   const known = d.percent >= 0;
   const pct = known ? Math.min(100, d.percent) : 0;
@@ -92,7 +99,7 @@ function rowHtml(d) {
     <td>${d.size > 0 ? fmtBytes(d.size) : d.downloaded ? fmtBytes(d.downloaded) : '—'}</td>
     <td><div class="prog"><div class="bar ${indet ? 'indet' : ''}"><i style="width:${pct}%"></i></div><b>${known ? pct.toFixed(pct < 10 && pct > 0 ? 1 : 0) + '%' : ''}</b></div></td>
     <td>${d.status === 'downloading' ? fmtBytes(d.speed) + '/s' : ''}</td>
-    <td>${fmtTime(d.eta)}</td>
+    <td>${d.status === 'downloading' ? fmtTime(d.eta) : whereHtml(d)}</td>
     <td class="st st-${d.status}">${esc(status)}</td>
   </tr>`;
 }
@@ -159,7 +166,13 @@ $('#rows').addEventListener('click', (e) => {
   state.lastClicked = id;
   render();
 });
+$('#rows').addEventListener('click', (e) => {
+  const w = e.target.closest('[data-where]'); if (!w) return;
+  e.stopPropagation();
+  api(`downloads/${w.dataset.where}/folder`, { method: 'POST' }).catch((err) => toast(err.message));
+}, true);
 $('#rows').addEventListener('dblclick', (e) => {
+  if (e.target.closest('[data-where]')) return;
   const tr = e.target.closest('tr'); if (!tr) return;
   const d = state.items.get(tr.dataset.id);
   if (d.status === 'completed') api(`downloads/${d.id}/open`, { method: 'POST' });

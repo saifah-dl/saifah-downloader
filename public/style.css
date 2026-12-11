@@ -46,7 +46,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 th { position: sticky; top: 0; background: var(--panel2); font-weight: 600; font-size: 12px; color: var(--muted); text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); z-index: 1; }
 td { padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.c-name { width: auto; } .c-size { width: 92px; } .c-prog { width: 190px; } .c-speed { width: 100px; } .c-eta { width: 92px; } .c-status { width: 130px; }
+.c-name { width: auto; } .c-size { width: 92px; } .c-prog { width: 190px; } .c-speed { width: 100px; } .c-eta { width: 210px; } .c-status { width: 130px; }
 tbody tr { cursor: default; }
 tbody tr:hover { background: var(--panel2); }
 tbody tr.sel { background: var(--sel); }
@@ -103,7 +103,7 @@ dialog textarea { resize: vertical; font-family: Consolas, monospace; font-size:
   .sidebar { display: none; }
   .tb span { display: none; }
   .tb { min-width: 40px; }
-  .c-eta, .c-speed { display: none; }
+  .c-speed { display: none; } .c-eta { width: 110px; }
   .row2 { grid-template-columns: 1fr; }
 }
 
@@ -180,3 +180,5 @@ dialog label.grab-item { flex-direction: row; align-items: center; gap: 9px; pad
 .sites-empty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 40px 10px; line-height: 1.7; }.nav .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cards { grid-auto-rows: max-content; }
 .card > * { flex: none; }
+.where { max-width: 100%; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; padding: 2px 4px; border-radius: 5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-align: left; direction: rtl; } /* cut the start of a long path, keep the last folder visible */
+.where:hover { background: var(--panel2); text-decoration: underline; }
