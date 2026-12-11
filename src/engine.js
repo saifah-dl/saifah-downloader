@@ -210,6 +210,7 @@ class Download extends EventEmitter {
       activeConnections: this.status === 'downloading' ? this.controllers.size : 0,
       segments: this.segments.map((s) => ({ start: s.start, end: s.end, downloaded: s.downloaded })),
       createdAt: this.createdAt, completedAt: this.completedAt,
+      missing: this.status === 'completed' && this.m.missing.has(this.id), // file was deleted/moved from disk
     };
   }
 
@@ -626,6 +627,7 @@ class Download extends EventEmitter {
 class Manager extends EventEmitter {
   constructor({ dataDir, settings }) {
     super();
+    this.missing = new Set();
     this.dataDir = dataDir;
     this.stateFile = path.join(dataDir, 'state.json');
     this.settings = {
@@ -683,7 +685,22 @@ class Manager extends EventEmitter {
     } catch {}
     this.throttle.limit = this.settings.speedLimitKB * 1024;
     setInterval(() => this.tick(), 1000).unref();
+    this.checkFiles();
+    setInterval(() => this.checkFiles(), 10000).unref();
     this.schedule();
+  }
+
+  // Finished files the user deleted or moved show as "ลบแล้ว" in the list.
+  async checkFiles() {
+    for (const d of this.downloads.values()) {
+      if (d.status !== 'completed' || !d.savePath) { this.missing.delete(d.id); continue; }
+      let gone;
+      try { await fsp.access(d.savePath); gone = false; } catch { gone = true; }
+      if (gone !== this.missing.has(d.id)) {
+        if (gone) this.missing.add(d.id); else this.missing.delete(d.id);
+        this.emit('update', d.view());
+      }
+    }
   }
 
   persist() {
@@ -729,6 +746,7 @@ class Manager extends EventEmitter {
   }
 
   changed(d) {
+    if (d.status !== 'completed') this.missing.delete(d.id);
     if (d.status === 'completed') { this.remember(d.url, d.referer); this.rememberName(d.filename); }
     this.emit('update', d.view());
   }

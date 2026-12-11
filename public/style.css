@@ -182,3 +182,12 @@ dialog label.grab-item { flex-direction: row; align-items: center; gap: 9px; pad
 .card > * { flex: none; }
 .where { max-width: 100%; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; padding: 2px 4px; border-radius: 5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-align: left; direction: rtl; } /* cut the start of a long path, keep the last folder visible */
 .where:hover { background: var(--panel2); text-decoration: underline; }
+/* files deleted from disk: grey and struck through */
+tbody tr.gone td { color: var(--muted); }
+tbody tr.gone .fname span:last-child { text-decoration: line-through; }
+tbody tr.gone .ext { background: #9ca3af !important; }
+tbody tr.gone .bar i { background: #cbd5e1; }
+tbody tr.gone .where { color: var(--muted); }
+.st-gone { color: var(--muted); font-weight: 600; }
+.c-eta { width: 190px; }
+@media (max-width: 1000px) { .c-prog { width: 140px; } .c-eta { width: 150px; } }

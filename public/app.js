@@ -93,14 +93,14 @@ function rowHtml(d) {
   const pct = known ? Math.min(100, d.percent) : 0;
   const ext = ((d.filename || '').match(/\.([a-z0-9]{1,5})$/i) || [, '?'])[1];
   const indet = d.status === 'downloading' && !known;
-  const status = d.status === 'downloading' && d.activeConnections ? `${STATUS.downloading} (${d.activeConnections})` : STATUS[d.status] || d.status;
-  return `<tr data-id="${d.id}" class="${state.selected.has(d.id) ? 'sel' : ''}" title="${esc(d.url)}">
+  const status = d.missing ? 'ลบไฟล์แล้ว' : d.status === 'downloading' && d.activeConnections ? `${STATUS.downloading} (${d.activeConnections})` : STATUS[d.status] || d.status;
+  return `<tr data-id="${d.id}" class="${state.selected.has(d.id) ? 'sel' : ''}${d.missing ? ' gone' : ''}" title="${d.missing ? 'ไฟล์นี้ถูกลบหรือย้ายออกจากเครื่องแล้ว · ดับเบิลคลิกเพื่อโหลดใหม่' : esc(d.url)}">
     <td><div class="fname"><span class="ext" style="background:${EXT_COLORS[d.category] || '#64748b'}">${esc(ext)}</span><span>${esc(d.filename || d.url)}</span></div></td>
     <td>${d.size > 0 ? fmtBytes(d.size) : d.downloaded ? fmtBytes(d.downloaded) : '—'}</td>
     <td><div class="prog"><div class="bar ${indet ? 'indet' : ''}"><i style="width:${pct}%"></i></div><b>${known ? pct.toFixed(pct < 10 && pct > 0 ? 1 : 0) + '%' : ''}</b></div></td>
-    <td>${d.status === 'downloading' ? fmtBytes(d.speed) + '/s' : ''}</td>
-    <td>${d.status === 'downloading' ? fmtTime(d.eta) : whereHtml(d)}</td>
-    <td class="st st-${d.status}">${esc(status)}</td>
+    <td class="c-speed">${d.status === 'downloading' ? fmtBytes(d.speed) + '/s' : ''}</td>
+    <td class="c-eta">${d.status === 'downloading' ? fmtTime(d.eta) : whereHtml(d)}</td>
+    <td class="st st-${d.missing ? 'gone' : d.status}">${esc(status)}</td>
   </tr>`;
 }
 
@@ -175,7 +175,8 @@ $('#rows').addEventListener('dblclick', (e) => {
   if (e.target.closest('[data-where]')) return;
   const tr = e.target.closest('tr'); if (!tr) return;
   const d = state.items.get(tr.dataset.id);
-  if (d.status === 'completed') api(`downloads/${d.id}/open`, { method: 'POST' });
+  if (d.missing) { if (confirm('ไฟล์นี้ถูกลบออกจากเครื่องแล้ว\n\n' + d.filename + '\n\nต้องการโหลดใหม่อีกครั้งหรือไม่?')) api(`downloads/${d.id}/redownload`, { method: 'POST' }).catch((err) => toast(err.message)); }
+  else if (d.status === 'completed') api(`downloads/${d.id}/open`, { method: 'POST' });
   else if (d.status === 'paused' || d.status === 'error') api(`downloads/${d.id}/resume`, { method: 'POST' });
   else api(`downloads/${d.id}/folder`, { method: 'POST' });
 });
