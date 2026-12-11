@@ -241,7 +241,7 @@ async function backgroundCheck() {
   try { latestUpdate = await updater.check(); if (latestUpdate.available) broadcast('update-available', latestUpdate); } catch {}
 }
 setTimeout(backgroundCheck, 15000).unref();
-setInterval(backgroundCheck, 12 * 3600 * 1000).unref();
+setInterval(backgroundCheck, 3600 * 1000).unref(); // every hour (GitHub allows 60 checks/hour per computer)
 
 let listenTries = 0;
 server.on('error', (err) => {

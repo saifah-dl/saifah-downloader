@@ -114,8 +114,9 @@ dialog h3 { margin: 8px 0 0; font-size: 14px; border-top: 1px solid var(--line);
 dialog .hint { margin: 0; font-size: 12px; color: var(--muted); }
 dialog { max-height: calc(100vh - 32px); }
 
-.tb.update { color: var(--accent); position: relative; font-weight: 600; }
-.tb.update::after { content: ""; position: absolute; top: 4px; right: 14px; width: 8px; height: 8px; border-radius: 50%; background: var(--err); }
+.tb.update { position: relative; }
+.tb.update.has { color: var(--accent); font-weight: 600; }
+.tb.update.has::after { content: ""; position: absolute; top: 4px; right: 14px; width: 8px; height: 8px; border-radius: 50%; background: var(--err); }
 .notes { white-space: pre-wrap; max-height: 40vh; overflow: auto; background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; padding: 10px; margin: 0; font: 13px/1.5 inherit; user-select: text; }
 .notes:empty { display: none; }
 a.btn { text-decoration: none; color: inherit; }

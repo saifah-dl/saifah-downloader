@@ -26,7 +26,7 @@ function newer(a, b) { // is version a > b ?
 
 let cached = null;
 async function check(force) {
-  if (!force && cached && Date.now() - cached.at < 30 * 60000) return cached.v;
+  if (!force && cached && Date.now() - cached.at < 20 * 60000) return cached.v;
   const current = currentVersion();
   const repo = pkg().updateRepo;
   if (!repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return { current, configured: false, available: false };

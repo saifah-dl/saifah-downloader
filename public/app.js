@@ -280,8 +280,11 @@ drop.addEventListener('drop', (e) => {
 let updateInfo = null;
 function showUpdateBadge(info) {
   updateInfo = info;
-  $('#btnUpdate').hidden = !(info && info.available);
-  if (info && info.available) $('#btnUpdate').title = `มีเวอร์ชันใหม่ ${info.latest}`;
+  // the button is always there; a red dot and "อัปเดตใหม่" show when a newer version is out
+  const avail = !!(info && info.available);
+  $('#btnUpdate').classList.toggle('has', avail);
+  $('#btnUpdate').querySelector('span').textContent = avail ? 'อัปเดตใหม่!' : 'อัปเดต';
+  $('#btnUpdate').title = avail ? `มีเวอร์ชันใหม่ ${info.latest} กดเพื่ออัปเดต` : `ตรวจหาเวอร์ชันใหม่${info && info.current ? ' (ตอนนี้ ' + info.current + ')' : ''}`;
 }
 async function refreshVersion(force) {
   const el = $('#verStatus');
@@ -304,7 +307,19 @@ function openUpdate(u) {
   $('#updGo').disabled = false; $('#updGo').textContent = 'อัปเดตตอนนี้';
   $('#dlgUpdate').showModal();
 }
-$('#btnUpdate').onclick = () => updateInfo && openUpdate(updateInfo);
+$('#btnUpdate').onclick = async () => {
+  if (updateInfo && updateInfo.available) return openUpdate(updateInfo);
+  const b = $('#btnUpdate'); b.disabled = true; b.querySelector('span').textContent = 'กำลังตรวจ…';
+  try {
+    const u = await api('update?force=1');
+    showUpdateBadge(u);
+    if (u.available) openUpdate(u);
+    else toast(u.configured ? `ใช้เวอร์ชันล่าสุดอยู่แล้ว (${u.current})` : 'ยังไม่ได้ตั้งแหล่งอัปเดต');
+  } catch (err) { toast('ตรวจอัปเดตไม่สำเร็จ: ' + err.message); showUpdateBadge(updateInfo); }
+  finally { b.disabled = false; }
+};
+// look again every hour while the window is open
+setInterval(() => api('update').then(showUpdateBadge).catch(() => {}), 3600000);
 $('#verCheck').onclick = async () => {
   const u = await refreshVersion(true);
   if (u && u.available) { $('#dlgSettings').close(); openUpdate(u); } else if (u && u.configured) toast('ใช้เวอร์ชันล่าสุดอยู่แล้ว');
