@@ -640,6 +640,21 @@ class Manager extends EventEmitter {
     this.throttle = new Throttle();
     this.bytesWindow = new Map();
     this.persistTimer = null;
+    // pages and files downloaded before (kept after the list is cleared), so video sites can mark them "โหลดแล้ว"
+    this.history = new Set();
+  }
+
+  static historyKey(url) {
+    try {
+      const u = new URL(url);
+      u.hash = '';
+      return (u.hostname.replace(/^www\./, '').toLowerCase() + u.pathname.replace(/\/+$/, '') + u.search);
+    } catch { return ''; }
+  }
+  remember(...urls) { for (const x of urls) { const k = x && Manager.historyKey(x); if (k) this.history.add(k); } }
+  wasDownloaded(url) { return this.history.has(Manager.historyKey(url)); }
+  stateData() {
+    return { settings: this.settings, history: [...this.history].slice(-5000), downloads: [...this.downloads.values()].map((d) => d.toJSON()) };
   }
 
   async load() {
@@ -651,7 +666,9 @@ class Manager extends EventEmitter {
         if (d.status === 'downloading') d.status = 'queued';
         for (const s of d.segments || []) delete s._busy;
         this.downloads.set(d.id, new Download(this, d));
+        if (d.status === 'completed') this.remember(d.url, d.referer);
       }
+      this.remember(...(raw.history || []).map((k) => 'https://' + k));
     } catch {}
     this.throttle.limit = this.settings.speedLimitKB * 1024;
     setInterval(() => this.tick(), 1000).unref();
@@ -662,7 +679,7 @@ class Manager extends EventEmitter {
     if (this.persistTimer) return;
     this.persistTimer = setTimeout(async () => {
       this.persistTimer = null;
-      const data = { settings: this.settings, downloads: [...this.downloads.values()].map((d) => d.toJSON()) };
+      const data = this.stateData();
       const tmp = this.stateFile + '.tmp';
       try {
         await fsp.writeFile(tmp, JSON.stringify(data, (k, v) => (k === '_busy' ? undefined : v)));
@@ -674,7 +691,7 @@ class Manager extends EventEmitter {
   // Write state immediately (used before a restart).
   saveNow() {
     clearTimeout(this.persistTimer); this.persistTimer = null;
-    const data = { settings: this.settings, downloads: [...this.downloads.values()].map((d) => d.toJSON()) };
+    const data = this.stateData();
     try { fs.writeFileSync(this.stateFile, JSON.stringify(data, (k, v) => (k === '_busy' ? undefined : v))); } catch (e) { console.error('save state failed', e.message); }
   }
 
@@ -700,7 +717,10 @@ class Manager extends EventEmitter {
     if (any) { this.emit('progress', this.list()); this.persist(); }
   }
 
-  changed(d) { this.emit('update', d.view()); }
+  changed(d) {
+    if (d.status === 'completed') this.remember(d.url, d.referer);
+    this.emit('update', d.view());
+  }
 
   list() { return [...this.downloads.values()].sort((a, b) => b.createdAt - a.createdAt).map((d) => d.view()); }
 

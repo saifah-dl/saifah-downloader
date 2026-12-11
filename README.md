@@ -21,6 +21,7 @@ A free download manager for Windows and macOS: multi-connection downloads, YouTu
 | 🟢 **ปุ่มบนวิดีโอ** | ส่วนขยายสำหรับ Edge/Chrome แสดงปุ่ม “ดาวน์โหลดวิดีโอนี้” บนวิดีโอทุกเว็บ พร้อมรายการความละเอียดให้เลือก |
 | 📺 **สตรีม HLS (.m3u8)** | โหลดวิดีโอแบบสตรีม รวมถึงแบบเข้ารหัส AES-128 แล้วรวมเป็นไฟล์ MP4 ไฟล์เดียว |
 | 🧲 **ดักการดาวน์โหลด** | กดดาวน์โหลดในเบราว์เซอร์แล้วไฟล์มาเข้าแอปเอง ส่งคุกกี้มาด้วย จึงโหลดไฟล์ที่ต้องล็อกอินได้ |
+| 📺 **เว็บวิดีโอ** | บันทึกเว็บวิดีโอหรือช่อง YouTube ไว้เป็นแท็บ (สูงสุด 10 เว็บ) เปิดแล้วเห็นคลิปล่าสุดเป็นภาพพร้อมชื่อ คลิปใหม่มีป้าย **ใหม่** คลิปที่เคยโหลดมีป้าย **✓ โหลดแล้ว** กดโหลดได้จากการ์ดเลย |
 | 🌐 **ดึงไฟล์จากหน้าเว็บ** | ใส่ลิงก์หน้าเว็บ โปรแกรมจะแสดงไฟล์ทั้งหมดในหน้านั้น (วิดีโอ เพลง รูป เอกสาร ไฟล์บีบอัด โปรแกรม) ติ๊กเลือกแล้วโหลดทีเดียว |
 | 🗂️ **จัดหมวดหมู่อัตโนมัติ** | แยกโฟลเดอร์วิดีโอ / เพลง / เอกสาร / โปรแกรม … มีคิว และจำกัดความเร็วได้ |
 
@@ -56,6 +57,7 @@ A free download manager for Windows and macOS: multi-connection downloads, YouTu
 
 ## วิธีใช้
 - **เพิ่มลิงก์:** กด **เพิ่มลิงก์** หรือ `Ctrl+V` ในหน้าต่างแอป หรือลากลิงก์มาวาง ใส่ได้หลายลิงก์พร้อมกัน
+- **เว็บวิดีโอ:** กด **เว็บวิดีโอ** ใส่ลิงก์หน้ารวมคลิป (เช่น หน้าคลิปใหม่ล่าสุด หรือช่อง YouTube) กด **โหลดรายการ** แล้วกด **☆ บันทึก** เป็นแท็บ ครั้งต่อไปกดแท็บหรือชื่อเว็บที่แถบซ้าย คลิปที่เพิ่มขึ้นจะอยู่บนสุดพร้อมป้าย **ใหม่**
 - **ดึงจากเว็บ:** กด **ดึงจากเว็บ** (`Ctrl+G`) ใส่ลิงก์หน้าเว็บ กด **ค้นหาไฟล์** แล้วเลือกตามประเภทหรือติ๊ก **เลือกทั้งหมด** แล้วกด **ดาวน์โหลดที่เลือก** · กด **☆ บันทึก** เก็บเว็บที่เข้าบ่อยไว้ได้ 10 เว็บ กดชื่อเว็บเพื่อค้นหาไฟล์ทันที เว็บจะเปิดเป็นแท็บใหม่ใน Chrome ด้วย (กด **🌐 เปิดใน Chrome** ก็ได้)
 - **YouTube:** วางลิงก์คลิปแล้วเลือกคุณภาพ หรือกดปุ่มเขียวบนวิดีโอในเบราว์เซอร์
 - **ถ้า YouTube โหลดไม่ได้กะทันหัน:** กด **ตั้งค่า → อัปเดต yt-dlp** (YouTube เปลี่ยนระบบบ่อย)
@@ -96,6 +98,7 @@ A free download manager for Windows and macOS: multi-connection downloads, YouTu
 - Pause/resume, which survives restarts; automatic retries; queue; global speed limit; files sorted into folders by type
 - YouTube and 1000+ video sites via [yt-dlp](https://github.com/yt-dlp/yt-dlp): pick 4K/1080p/720p/… or audio-only MP3
 - HLS (`.m3u8`) streams, including AES-128-encrypted ones, merged into a single file (remuxed to MP4 when ffmpeg is present)
+- Video sites: save up to 10 video sites or YouTube channels as tabs; see their latest clips as cards with thumbnails, new clips flagged "ใหม่" and already-downloaded ones flagged "✓ โหลดแล้ว"
 - Grab from a web page (Ctrl+G): list every file a page links to, filter by type, tick and download them all at once
 - Edge/Chrome extension: catches browser downloads (with cookies) and puts a floating **download this video** button with a quality menu on every video
 

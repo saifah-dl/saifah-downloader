@@ -74,8 +74,11 @@ function renderSidebar() {
     ['completed', '✅', 'เสร็จแล้ว', count((d) => d.status === 'completed')],
   ];
   const cats = Object.keys(CAT_ICON).map((c) => [c, CAT_ICON[c], c, count((d) => d.category === c)]);
-  const btn = ([key, icon, label, n]) => `<button class="nav ${state.filter === key ? 'active' : ''}" data-filter="${esc(key)}"><span>${icon}</span><span>${esc(label)}</span><span class="n">${n || ''}</span></button>`;
-  $('#sidebar').innerHTML = `<h3>สถานะ</h3>${groups.map(btn).join('')}<h3>ประเภท</h3>${cats.map(btn).join('')}`;
+  const btn = ([key, icon, label, n]) => `<button class="nav ${state.view !== 'sites' && state.filter === key ? 'active' : ''}" data-filter="${esc(key)}"><span>${icon}</span><span>${esc(label)}</span><span class="n">${n || ''}</span></button>`;
+  const siteList = (state.settings && state.settings.savedSites) || [];
+  const siteBtn = (s, i) => `<button class="nav ${state.view === 'sites' && site.url === s.url ? 'active' : ''}" data-goto-site="${i}" title="${esc(s.url)}"><span>📺</span><span class="ell">${esc(s.name)}</span></button>`;
+  $('#sidebar').innerHTML = `<h3>สถานะ</h3>${groups.map(btn).join('')}<h3>ประเภท</h3>${cats.map(btn).join('')}`
+    + `<h3>เว็บวิดีโอ</h3>${siteList.map(siteBtn).join('')}<button class="nav" data-goto-site="new"><span>＋</span><span>เพิ่มเว็บวิดีโอ</span></button>`;
 }
 
 function rowHtml(d) {
@@ -138,7 +141,11 @@ function updateButtons() {
 }
 
 // ---------- interactions ----------
-$('#sidebar').addEventListener('click', (e) => { const b = e.target.closest('[data-filter]'); if (b) { state.filter = b.dataset.filter; render(); } });
+$('#sidebar').addEventListener('click', (e) => {
+  const s = e.target.closest('[data-goto-site]');
+  if (s) { const v = s.dataset.gotoSite; showSites(v === 'new' ? '' : sites()[Number(v)].url, v === 'new'); return; }
+  const b = e.target.closest('[data-filter]'); if (b) { state.filter = b.dataset.filter; showList(); render(); }
+});
 $('#search').addEventListener('input', (e) => { state.query = e.target.value; render(); });
 
 $('#rows').addEventListener('click', (e) => {
@@ -456,4 +463,129 @@ $('#grabOpen').onclick = async () => {
   const url = extractUrls($('#grabUrl').value)[0];
   if (!url) { $('#grabErr').textContent = 'ใส่ลิงก์เว็บก่อน'; return; }
   try { await api('open-url', { method: 'POST', body: { url } }); toast('เปิดเว็บเป็นแท็บใหม่ใน Chrome แล้ว'); } catch (err) { $('#grabErr').textContent = err.message; }
+};
+// ---------- video sites (เว็บวิดีโอ): tabs of saved sites, newest clips as cards ----------
+const site = { url: '', page: '', title: '', items: [], loading: false, cache: new Map(), err: '' };
+function showList() { state.view = 'list'; $('.content').hidden = false; $('#sitesView').hidden = true; render(); }
+async function showSites(url, focusNew) {
+  state.view = 'sites';
+  $('.content').hidden = true; $('#sitesView').hidden = false;
+  try { state.settings = await api('settings'); } catch {}
+  if (url === undefined) url = site.url || (sites()[0] && sites()[0].url) || '';
+  site.url = url;
+  $('#siteUrl').value = url;
+  renderSiteTabs(); render();
+  if (focusNew || !url) { site.items = []; site.err = ''; renderCards(); $('#siteUrl').focus(); return; }
+  const c = site.cache.get(url);
+  if (c) { Object.assign(site, c); renderCards(); } else loadSite(url);
+}
+function renderSiteTabs() {
+  const list = sites();
+  $('#siteTabs').innerHTML = list.map((s, i) => `<span class="tab${s.url === site.url ? ' on' : ''}" title="${esc(s.url)}"><button type="button" data-tab="${i}">📺 ${esc(s.name)}</button><button type="button" class="x" data-tabdel="${i}" title="ลบแท็บนี้">×</button></span>`).join('')
+    + (list.length < MAX_SITES ? '<span class="tab add"><button type="button" data-tab="new" title="เพิ่มเว็บใหม่">＋</button></span>' : '');
+  const saved = list.some((s) => s.url === site.url);
+  $('#siteSave').textContent = saved ? '★ บันทึกแล้ว' : '☆ บันทึก';
+}
+function seenKey(u) { return 'saifah-seen:' + u; }
+async function loadSite(url) {
+  site.loading = true; site.err = ''; site.items = []; renderCards();
+  $('#siteGo').disabled = true; $('#siteGo').textContent = 'กำลังโหลด…';
+  try {
+    const r = await api('feed', { method: 'POST', body: { url } });
+    let prev = null;
+    try { prev = JSON.parse(localStorage.getItem(seenKey(url)) || 'null'); } catch {}
+    const prevSet = new Set(prev || []);
+    for (const it of r.items) it.isNew = !!prev && !prevSet.has(it.url);
+    localStorage.setItem(seenKey(url), JSON.stringify([...new Set([...r.items.map((x) => x.url), ...(prev || [])])].slice(0, 3000)));
+    Object.assign(site, { page: r.page, title: r.title, items: r.items, firstVisit: !prev, err: r.items.length ? '' : 'ไม่พบรายการคลิปในหน้านี้ ลองใส่ลิงก์หน้ารวมคลิป (เช่น หน้าคลิปใหม่ล่าสุด) หรือกด 🌐 Chrome แล้วใช้ปุ่มเขียวบนวิดีโอ' });
+    site.cache.set(url, { page: site.page, title: site.title, items: site.items, firstVisit: site.firstVisit, err: site.err });
+  } catch (err) { site.err = err.message + ' · ลองกด 🌐 Chrome เพื่อเปิดในเบราว์เซอร์แล้วใช้ปุ่มเขียวบนวิดีโอ'; }
+  finally { site.loading = false; $('#siteGo').disabled = false; $('#siteGo').textContent = 'โหลดรายการ'; renderCards(); }
+}
+function dlFor(url) { for (const d of state.items.values()) if (d.url === url) return d; return null; }
+function cardHtml(it, i) {
+  const d = dlFor(it.url);
+  const done = it.downloaded || (d && d.status === 'completed');
+  let badge = '';
+  if (d && d.status !== 'completed') badge = d.status === 'error' ? '<span class="badge err">ผิดพลาด</span>' : d.status === 'paused' ? '<span class="badge busy">⏸ หยุดไว้</span>' : `<span class="badge busy">⬇ ${d.percent >= 0 ? Math.floor(d.percent) + '%' : 'กำลังโหลด'}</span>`;
+  else if (done) badge = '<span class="badge done">✓ โหลดแล้ว</span>';
+  else if (it.isNew) badge = '<span class="badge new">ใหม่</span>';
+  return `<div class="card${it.isNew && !done ? ' new' : ''}${done ? ' done' : ''}" title="${esc(it.title)}">
+    <div class="pic">${it.thumb ? `<img src="${esc(it.thumb)}" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="this.remove()">` : ''}${badge}${it.duration ? `<span class="dur">${esc(it.duration)}</span>` : ''}</div>
+    <div class="t">${esc(it.title)}</div>
+    <div class="acts"><button type="button" class="btn primary" data-dl="${i}">${done ? 'โหลดอีกครั้ง' : d ? 'อยู่ในรายการ' : '⬇ ดาวน์โหลด'}</button><button type="button" class="btn" data-open="${i}" title="เปิดคลิปนี้ใน Chrome">🌐</button></div>
+  </div>`;
+}
+function renderCards() {
+  const el = $('#siteCards');
+  if (state.view !== 'sites') return;
+  if (site.loading) { el.innerHTML = '<div class="sites-empty">⏳ กำลังโหลดรายการคลิป…</div>'; $('#siteInfo').textContent = ''; return; }
+  if (!site.url) { el.innerHTML = '<div class="sites-empty">ใส่ลิงก์เว็บวิดีโอด้านบน แล้วกด <b>โหลดรายการ</b><br>กด <b>☆ บันทึก</b> เพื่อเก็บเป็นแท็บ (สูงสุด 10 เว็บ) ครั้งต่อไปกดแท็บเดียวก็เห็นคลิปใหม่ล่าสุด</div>'; $('#siteInfo').textContent = ''; return; }
+  if (site.err) { el.innerHTML = `<div class="sites-empty">${esc(site.err)}</div>`; $('#siteInfo').textContent = ''; return; }
+  const isDone = (it) => it.downloaded || (dlFor(it.url) || {}).status === 'completed';
+  const hideDone = $('#siteHideDone').checked, onlyNew = $('#siteOnlyNew').checked;
+  const show = site.items.map((it, i) => [it, i]).filter(([it]) => !(hideDone && isDone(it)) && !(onlyNew && !it.isNew));
+  const fresh = show.filter(([it]) => it.isNew && !isDone(it));
+  const rest = show.filter(([it]) => !(it.isNew && !isDone(it)));
+  const nNew = site.items.filter((it) => it.isNew).length, nDone = site.items.filter(isDone).length;
+  $('#siteInfo').textContent = `${site.title ? site.title.slice(0, 60) + ' · ' : ''}${site.items.length} คลิป · ใหม่ ${nNew} · โหลดแล้ว ${nDone}${site.firstVisit ? ' · เปิดครั้งแรก (ครั้งหน้าคลิปที่เพิ่มขึ้นจะมีป้าย “ใหม่”)' : ''}`;
+  el.innerHTML = (fresh.length ? `<div class="sec">🆕 คลิปใหม่ตั้งแต่ครั้งที่แล้ว (${fresh.length})</div>` + fresh.map(([it, i]) => cardHtml(it, i)).join('') + (rest.length ? '<div class="sec">คลิปทั้งหมด</div>' : '') : '')
+    + rest.map(([it, i]) => cardHtml(it, i)).join('')
+    || '<div class="sites-empty">ไม่มีคลิปตามตัวกรองที่เลือก</div>';
+}
+$('#btnSites').onclick = () => (state.view === 'sites' ? showList() : showSites());
+$('#siteForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const url = extractUrls($('#siteUrl').value)[0];
+  if (!url) { site.err = 'ใส่ลิงก์ที่ขึ้นต้นด้วย http:// หรือ https://'; renderCards(); return; }
+  site.url = url; site.cache.delete(url); renderSiteTabs(); loadSite(url);
+});
+$('#siteTabs').addEventListener('click', async (e) => {
+  const del = e.target.closest('[data-tabdel]');
+  if (del) {
+    const list = sites().slice(); const [gone] = list.splice(Number(del.dataset.tabdel), 1);
+    await saveSites(list);
+    if (gone && gone.url === site.url) showSites(list[0] ? list[0].url : '', !list.length); else { renderSiteTabs(); render(); }
+    return;
+  }
+  const t = e.target.closest('[data-tab]');
+  if (t) showSites(t.dataset.tab === 'new' ? '' : sites()[Number(t.dataset.tab)].url, t.dataset.tab === 'new');
+});
+$('#siteSave').onclick = async () => {
+  const url = extractUrls($('#siteUrl').value)[0];
+  if (!url) return;
+  const list = sites().slice();
+  const i = list.findIndex((s) => s.url === url);
+  if (i >= 0) { list.splice(i, 1); await saveSites(list); toast('ลบแท็บนี้แล้ว'); }
+  else if (list.length >= MAX_SITES) { toast(`บันทึกได้สูงสุด ${MAX_SITES} เว็บ ลบแท็บเก่าก่อน`); return; }
+  else {
+    let name = ''; try { name = new URL(url).hostname.replace(/^www\./, ''); } catch {}
+    if (site.url === url && site.title) name = site.title.replace(/\s*[-|–].*$/, '').slice(0, 30) || name;
+    list.push({ name, url }); await saveSites(list); toast('บันทึกเป็นแท็บแล้ว');
+  }
+  site.url = url; renderSiteTabs(); render();
+};
+$('#siteChrome').onclick = () => { const url = extractUrls($('#siteUrl').value)[0]; if (url) api('open-url', { method: 'POST', body: { url } }).then(() => toast('เปิดใน Chrome แล้ว')).catch((err) => toast(err.message)); };
+$('#siteHideDone').addEventListener('change', renderCards);
+$('#siteOnlyNew').addEventListener('change', renderCards);
+$('#siteCards').addEventListener('click', async (e) => {
+  const o = e.target.closest('[data-open]');
+  if (o) { api('open-url', { method: 'POST', body: { url: site.items[Number(o.dataset.open)].url } }).catch((err) => toast(err.message)); return; }
+  const b = e.target.closest('[data-dl]'); if (!b) return;
+  const it = site.items[Number(b.dataset.dl)];
+  const d = dlFor(it.url);
+  if (d && d.status !== 'completed' && d.status !== 'error') { toast('คลิปนี้อยู่ในรายการดาวน์โหลดแล้ว'); return; }
+  b.disabled = true;
+  try { await api('downloads', { method: 'POST', body: { url: it.url, referer: site.page || site.url } }); toast('เพิ่ม: ' + it.title.slice(0, 50)); }
+  catch (err) { toast(err.message); b.disabled = false; }
+});
+// keep badges (progress / โหลดแล้ว) live while the page is open
+const _doRender = doRender;
+let cardSig = '';
+doRender = function () {
+  _doRender();
+  if (state.view !== 'sites' || site.loading) return;
+  // redraw the cards only when a clip's download state changed (avoids re-loading pictures every second)
+  const sig = site.items.map((it) => { const d = dlFor(it.url); return d ? d.status + (d.percent >= 0 ? Math.floor(d.percent / 5) : '') : ''; }).join(',');
+  if (sig !== cardSig) { cardSig = sig; renderCards(); }
 };

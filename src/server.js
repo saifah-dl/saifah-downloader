@@ -10,6 +10,7 @@ const tools = require('./tools');
 const updater = require('./updater');
 const platform = require('./platform');
 const grabber = require('./grabber');
+const feed = require('./feed');
 const relaunched = process.argv.includes('--relaunch');
 
 const PORT = Number(process.env.SAIFAH_PORT) || 9615;
@@ -107,6 +108,12 @@ async function api(req, res, origin, parts) {
   if (resource === 'grab' && method === 'POST') {
     const body = await readBody(req);
     return send(res, 200, await grabber.grab(String(body.url || '').trim(), { cookie: body.cookie }), origin);
+  }
+
+  if (resource === 'feed' && method === 'POST') {
+    const r = await feed.feed(String((await readBody(req)).url || '').trim());
+    for (const it of r.items) it.downloaded = manager.wasDownloaded(it.url);
+    return send(res, 200, r, origin);
   }
 
   if (resource === 'open-url' && method === 'POST') {
