@@ -10,9 +10,9 @@ const { spawn, execFile } = require('child_process');
 const isWin = process.platform === 'win32';
 const isMac = process.platform === 'darwin';
 
-function launch(cmd, args) {
+function launch(cmd, args, extra) {
   try {
-    const p = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true });
+    const p = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true, ...extra });
     p.on('error', () => {});
     p.unref();
     return p;
@@ -83,13 +83,15 @@ function openUrl(url) {
 
 // Open a folder in Explorer / Finder.
 function openFolder(dir) {
-  if (isWin) launch('explorer.exe', [dir]);
+  if (isWin) launch('explorer.exe', [`"${path.resolve(dir)}"`], { windowsVerbatimArguments: true, windowsHide: false });
   else launch(isMac ? 'open' : 'xdg-open', [dir]);
 }
 
 // Show a file selected in its folder.
 function revealFile(file) {
-  if (isWin) launch('explorer.exe', [`/select,${file}`]);
+  // Explorer only understands /select,"C:\path with spaces" (quotes around the path, not the whole argument),
+  // so pass the command line as-is instead of letting Node quote it.
+  if (isWin) launch('explorer.exe', [`/select,"${path.resolve(file)}"`], { windowsVerbatimArguments: true, windowsHide: false });
   else if (isMac) launch('open', ['-R', file]);
   else launch('xdg-open', [path.dirname(file)]);
 }
