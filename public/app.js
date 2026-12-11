@@ -36,7 +36,19 @@ function connect() {
   es.addEventListener('removed', (e) => { const { id } = JSON.parse(e.data); state.items.delete(id); state.selected.delete(id); render(); });
   es.addEventListener('update-available', (e) => showUpdateBadge(JSON.parse(e.data)));
   es.onerror = () => { $('#totalSpeed').textContent = 'ขาดการเชื่อมต่อกับโปรแกรม…'; };
+  // after the app restarts (e.g. updated by another window or at login), reload this page if the version changed
+  es.onopen = () => { $('#totalSpeed').textContent = ''; checkPageVersion(); };
 }
+let pageVersion = null;
+async function checkPageVersion() {
+  try {
+    const { version } = await api('ping');
+    if (pageVersion === null) pageVersion = version;
+    else if (version !== pageVersion) location.reload();
+  } catch {}
+}
+// the window may also have been open since before an update: compare once in a while
+setInterval(checkPageVersion, 60000);
 
 // ---------- rendering ----------
 function filtered() {
