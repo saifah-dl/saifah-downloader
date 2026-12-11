@@ -191,3 +191,21 @@ tbody tr.gone .where { color: var(--muted); }
 .st-gone { color: var(--muted); font-weight: 600; }
 .c-eta { width: 190px; }
 @media (max-width: 1000px) { .c-prog { width: 140px; } .c-eta { width: 150px; } }
+
+/* page buttons for video sites (ก่อนหน้า / ถัดไป) */
+.pager { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 14px 0 6px; font-size: 14px; }
+.pager .btn { min-width: 120px; }
+.pager.small { padding: 0; gap: 8px; font-size: 12px; }
+.pager.small .btn { min-width: 0; padding: 3px 10px; font-size: 12px; }
+
+/* play / pause button at the start of each row */
+.pp { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; background: var(--panel2); color: var(--muted); }
+.pp svg { width: 14px; height: 14px; fill: currentColor; }
+button.pp { cursor: pointer; }
+.pp.run { background: #fef3c7; color: #b45309; }
+.pp.run:hover { background: #fde68a; }
+.pp.stop { background: #dcfce7; color: #15803d; }
+.pp.stop:hover { background: #bbf7d0; }
+.pp.stop.err { background: #fee2e2; color: #b91c1c; }
+.pp.done { background: transparent; color: #16a34a; }
+.pp.gone { background: transparent; color: #9ca3af; }

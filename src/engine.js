@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { spawn } = require('child_process');
 const { findTool, isPageSite, formatFor, cleanError } = require('./tools');
+const { resolveEmbedded } = require('./embed');
 const platform = require('./platform');
 
 const MIN_SPLIT = 512 * 1024;           // don't split segments smaller than this
@@ -182,8 +183,8 @@ class Download extends EventEmitter {
   get downloaded() { return this.ytd ? this.ytd.bytes : this.hls ? this.hls.bytes : this.segments.reduce((a, s) => a + s.downloaded, 0); }
 
   toJSON() {
-    const { id, url, finalUrl, referer, cookie, userAgent, filename, savePath, size, resumable, segments, status, error, connections, category, createdAt, completedAt, kind, hls, quality, ytd } = this;
-    return { id, url, finalUrl, referer, cookie, userAgent, filename, savePath, size, resumable, segments, status, error, connections, category, createdAt, completedAt, kind, hls, quality, ytd };
+    const { id, url, pageUrl, finalUrl, referer, cookie, userAgent, filename, savePath, size, resumable, segments, status, error, connections, category, createdAt, completedAt, kind, hls, quality, ytd } = this;
+    return { id, url, pageUrl, finalUrl, referer, cookie, userAgent, filename, savePath, size, resumable, segments, status, error, connections, category, createdAt, completedAt, kind, hls, quality, ytd };
   }
 
   view() {
@@ -195,14 +196,14 @@ class Download extends EventEmitter {
       percent = this.status === 'completed' ? 100 : (k / n) * 100;
       remaining = k ? Math.round((downloaded / k) * (n - k)) : -1;
     }
-    if (this.ytd && this.status !== 'completed') {
+    if (this.ytd && this.kind === 'ytdlp' && this.status !== 'completed') {
       percent = this.ytd.total > 0 ? Math.min(99.9, (downloaded / this.ytd.total) * 100) : -1;
       remaining = this.ytd.total > 0 ? this.ytd.total - downloaded : -1;
     }
     return {
       kind: this.kind, percent, parts: this.hls ? [this.hls.done.length, this.hls.segments.length] : null,
-      id: this.id, url: this.url, filename: this.filename || (this.kind === 'ytdlp' ? 'กำลังดึงข้อมูลวิดีโอ…' : guessName(this.url)), savePath: this.savePath,
-      size: this.ytd && this.status !== 'completed' ? this.ytd.total : this.size, quality: this.quality,
+      id: this.id, url: this.url, pageUrl: this.pageUrl || '', filename: this.filename || (this.kind === 'ytdlp' ? 'กำลังดึงข้อมูลวิดีโอ…' : guessName(this.url)), savePath: this.savePath,
+      size: this.ytd && this.kind === 'ytdlp' && this.status !== 'completed' ? this.ytd.total : this.size, quality: this.quality,
       downloaded, status: this.status, error: this.error, resumable: this.resumable, category: this.category,
       speed: this.status === 'downloading' ? this.speed : 0,
       eta: this.status === 'downloading' && this.speed > 0 && remaining >= 0 ? Math.round(remaining / this.speed) : -1,
@@ -272,12 +273,12 @@ class Download extends EventEmitter {
     try {
       if (!this.kind && !this.segments.length && /\.m3u8$/i.test(new URL(this.url).pathname)) this.kind = 'hls';
       if (this.kind === 'hls') return await this.startHls();
-      if (this.kind === 'ytdlp') return await this.startYtdlp();
+      if (this.kind === 'ytdlp') return await this.startPage();
       if (!this.segments.length) {
         await this.probe();
         if (this.status !== 'downloading') return;
         if (this.kind === 'hls') return await this.startHls();
-        if (this.kind === 'ytdlp') return await this.startYtdlp();
+        if (this.kind === 'ytdlp') return await this.startPage();
         this.category = categoryOf(this.filename);
         await this.assignPath();
         this.planSegments();
@@ -325,7 +326,17 @@ class Download extends EventEmitter {
   }
 
   // ---------- HLS (.m3u8) streams: download every segment in parallel, then join ----------
+  // Retries dropped connections (some video hosts / networks reset about half of all requests).
   async getBody(url, extra) {
+    for (let attempt = 0; ; attempt++) {
+      try { return await this.getBodyOnce(url, extra); } catch (err) {
+        if (this.status !== 'downloading' || /^HTTP 4\d\d/.test(err.message) || attempt >= 4) throw err;
+        await sleep(600 * (attempt + 1));
+      }
+    }
+  }
+
+  async getBodyOnce(url, extra) {
     const ctrl = new AbortController();
     this.controllers.add(ctrl);
     try {
@@ -433,6 +444,27 @@ class Download extends EventEmitter {
     // kill the whole tree: yt-dlp may have started ffmpeg
     platform.killTree(this.proc.pid);
     this.proc = null;
+  }
+
+  // A web page: sites yt-dlp knows go to yt-dlp; for others first look for the player's own
+  // stream inside the page's frames (works for many sites yt-dlp calls "Unsupported URL").
+  async startPage() {
+    if (!isPageSite(this.url) && !this.pageUrl) {
+      const r = await resolveEmbedded(this.url);
+      if (this.status !== 'downloading') return;
+      if (r) {
+        this.pageUrl = this.url;
+        this.url = r.url; this.referer = r.referer; this.finalUrl = ''; this.ytd = null;
+        if (r.title && (!this.filename || this.ytdNamed)) { this.filename = sanitizeName(r.title.slice(0, 150)); this.ytdNamed = false; }
+        this.category = 'วิดีโอ';
+        this.m.persist();
+        if (/\.m3u8(\?|$)/i.test(r.url)) { this.kind = 'hls'; return await this.startHls(); }
+        this.kind = ''; this.segments = []; this.running = false;
+        if (this.filename && !/\.\w{2,4}$/.test(this.filename)) this.filename += '.mp4';
+        return await this.start();
+      }
+    }
+    return await this.startYtdlp();
   }
 
   async startYtdlp() {
@@ -679,7 +711,7 @@ class Manager extends EventEmitter {
         if (d.status === 'downloading') d.status = 'queued';
         for (const s of d.segments || []) delete s._busy;
         this.downloads.set(d.id, new Download(this, d));
-        if (d.status === 'completed') { this.remember(d.url, d.referer); this.rememberName(d.filename); }
+        if (d.status === 'completed') { this.remember(d.url, d.referer, d.pageUrl); this.rememberName(d.filename); }
       }
       for (const k of raw.history || []) if (String(k).startsWith('name:')) this.history.add(k); else this.remember('https://' + k);
     } catch {}
@@ -747,7 +779,7 @@ class Manager extends EventEmitter {
 
   changed(d) {
     if (d.status !== 'completed') this.missing.delete(d.id);
-    if (d.status === 'completed') { this.remember(d.url, d.referer); this.rememberName(d.filename); }
+    if (d.status === 'completed') { this.remember(d.url, d.referer, d.pageUrl); this.rememberName(d.filename); }
     this.emit('update', d.view());
   }
 

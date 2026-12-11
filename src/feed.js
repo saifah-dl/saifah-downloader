@@ -74,6 +74,40 @@ function readHtml(html, pageUrl) {
     .map(({ url, title, thumb, duration }) => ({ url, title: title || decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() || url), thumb, duration }));
 }
 
+// Page links of a listing: "Next Page »", "ถัดไป", rel=next, or the numbered pager (1 2 … 101).
+function pageNo(u) {
+  const m = /\/page\/(\d+)/i.exec(u.pathname) || /[?&](?:page|paged|p|pg)=(\d+)/i.exec(u.search) || /[-_/](\d+)\/?$/.exec(u.pathname);
+  return m ? Number(m[1]) : 1;
+}
+function readPager(html, pageUrl) {
+  const base = new URL(pageUrl);
+  const host = base.hostname.replace(/^www\./, '');
+  const abs = (h) => { try { const u = new URL(h, base); u.hash = ''; return u.hostname.replace(/^www\./, '').endsWith(host) && u.href !== base.href ? u.href : ''; } catch { return ''; } };
+  let next = '', prev = '';
+  for (const m of html.matchAll(/<link\b[^>]*>/gi)) {
+    const rel = attr(m[0], 'rel').toLowerCase();
+    if (rel === 'next' && !next) next = abs(attr(m[0], 'href'));
+    if ((rel === 'prev' || rel === 'previous') && !prev) prev = abs(attr(m[0], 'href'));
+  }
+  const nums = new Map();
+  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]{0,300}?)<\/a>/gi)) {
+    const tag = '<a ' + m[1] + '>';
+    const href = abs(attr(tag, 'href')); if (!href) continue;
+    const text = clean(m[2]).toLowerCase(), rel = attr(tag, 'rel').toLowerCase(), label = (attr(tag, 'aria-label') + ' ' + attr(tag, 'title')).toLowerCase();
+    const all = text + ' ' + label;
+    if (!next && (rel === 'next' || /^(next( page)?|ถัดไป|หน้าถัดไป|หน้าต่อไป|older( posts)?|»|›|→|>)\s*[»›→>]*$/.test(text) || /\bnext\b|ถัดไป/.test(label))) next = href;
+    else if (!prev && (rel === 'prev' || /^[«‹←<]*\s*(prev(ious)?( page)?|ก่อนหน้า|หน้าก่อน|newer( posts)?|«|‹|←|<)$/.test(text) || /\bprev(ious)?\b|ก่อนหน้า/.test(label))) prev = href;
+    else if (/^\d{1,5}$/.test(text) && !nums.has(Number(text))) nums.set(Number(text), href);
+    void all;
+  }
+  const cur = pageNo(base);
+  if (!next && nums.has(cur + 1)) next = nums.get(cur + 1);
+  if (!prev && cur > 1 && nums.has(cur - 1)) prev = nums.get(cur - 1);
+  if (!prev && cur === 2) { const first = new URL(base); first.pathname = first.pathname.replace(/\/page\/\d+\/?$/i, '/'); first.search = first.search.replace(/([?&])(page|paged|p|pg)=\d+&?/i, '$1').replace(/[?&]$/, ''); if (first.href !== base.href) prev = first.href; }
+  const last = nums.size ? Math.max(...nums.keys(), cur) : 0;
+  return { next, prev, page: cur, last };
+}
+
 function fmtDur(s) {
   s = Math.round(Number(s) || 0); if (!s) return '';
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
@@ -113,8 +147,11 @@ async function feed(pageUrl) {
   }
 
   let res;
-  try { res = await fetch(u.href, { headers: { 'User-Agent': UA, Accept: 'text/html,*/*;q=0.8', 'Accept-Language': 'th,en;q=0.8' }, redirect: 'follow', signal: AbortSignal.timeout(20000) }); }
-  catch { throw new Error('เปิดเว็บนี้ไม่ได้ ตรวจลิงก์หรืออินเทอร์เน็ต'); }
+  for (let i = 0; i < 5 && !res; i++) { // some networks reset about half of all connections to these sites
+    if (i) await new Promise((ok) => setTimeout(ok, 700 * i));
+    try { res = await fetch(u.href, { headers: { 'User-Agent': UA, Accept: 'text/html,*/*;q=0.8', 'Accept-Language': 'th,en;q=0.8' }, redirect: 'follow', signal: AbortSignal.timeout(20000) }); } catch {}
+  }
+  if (!res) throw new Error('เปิดเว็บนี้ไม่ได้ ตรวจลิงก์หรืออินเทอร์เน็ต');
   if (!res.ok) throw new Error(`เปิดเว็บไม่ได้ (HTTP ${res.status})`);
   const html = (await res.text()).slice(0, 8e6);
   const page = res.url || u.href;
@@ -124,7 +161,7 @@ async function feed(pageUrl) {
     const y = await readWithYtdlp(page);
     if (y && y.items.length > items.length) return { page, title: y.title || title, via: 'yt-dlp', items: y.items };
   }
-  return { page, title, via: 'html', items };
+  return { page, title, via: 'html', items, pager: readPager(html, page) };
 }
 
-module.exports = { feed, readHtml };
+module.exports = { feed, readHtml, readPager };
