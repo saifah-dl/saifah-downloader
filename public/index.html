@@ -78,7 +78,8 @@
   <form method="dialog" id="formGrab">
     <h2>ดึงไฟล์จากหน้าเว็บ</h2>
     <p class="hint">ใส่ลิงก์หน้าเว็บ แล้วเลือกไฟล์ที่ต้องการจากรายการ กดโหลดทีเดียวได้หลายไฟล์</p>
-    <div class="inline"><input id="grabUrl" type="url" placeholder="https://example.com/page" required><button class="btn primary" id="grabGo">ค้นหาไฟล์</button></div>
+    <div class="sites" id="grabSites"></div>
+    <div class="inline"><input id="grabUrl" type="url" placeholder="https://example.com/page" required><button type="button" class="btn" id="grabOpen" title="เปิดเว็บนี้ในเบราว์เซอร์">🌐 เปิดเว็บ</button><button type="button" class="btn" id="grabSave" title="บันทึกเว็บนี้ไว้ (สูงสุด 10 เว็บ)">☆ บันทึก</button><button class="btn primary" id="grabGo">ค้นหาไฟล์</button></div>
     <p class="err" id="grabErr"></p>
     <div id="grabResult" hidden>
       <div class="grab-video" id="grabVideo" hidden>🎬 หน้านี้เป็นวิดีโอ (เช่น YouTube) <button type="button" class="btn" id="grabAsVideo">โหลดวิดีโอของหน้านี้</button></div>

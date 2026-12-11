@@ -109,6 +109,13 @@ async function api(req, res, origin, parts) {
     return send(res, 200, await grabber.grab(String(body.url || '').trim(), { cookie: body.cookie }), origin);
   }
 
+  if (resource === 'open-url' && method === 'POST') {
+    const url = String((await readBody(req)).url || '');
+    if (!/^https?:\/\/\S+$/i.test(url)) throw new Error('ลิงก์ไม่ถูกต้อง');
+    platform.openUrl(url);
+    return send(res, 200, { ok: true }, origin);
+  }
+
   if (resource === 'open-extension' && method === 'POST') {
     platform.openFolder(path.join(tools.APP_ROOT, 'extension'));
     platform.openExtensionsPage((await readBody(req)).browser === 'chrome' ? 'chrome' : 'edge');

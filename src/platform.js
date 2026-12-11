@@ -57,6 +57,12 @@ function openFile(file) {
   else launch(isMac ? 'open' : 'xdg-open', [file]);
 }
 
+// Open a web page in the default browser.
+function openUrl(url) {
+  if (isWin) launch('rundll32.exe', ['url.dll,FileProtocolHandler', url]);
+  else launch(isMac ? 'open' : 'xdg-open', [url]);
+}
+
 // Open a folder in Explorer / Finder.
 function openFolder(dir) {
   if (isWin) launch('explorer.exe', [dir]);
@@ -145,4 +151,4 @@ function killTree(pid) {
   try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch {} }
 }
 
-module.exports = { isWin, isMac, dataRoot, openAppWindow, openFile, openFolder, revealFile, openExtensionsPage, pickFolder, unzip, treeSpawnOptions, killTree };
+module.exports = { isWin, isMac, dataRoot, openAppWindow, openFile, openUrl, openFolder, revealFile, openExtensionsPage, pickFolder, unzip, treeSpawnOptions, killTree };

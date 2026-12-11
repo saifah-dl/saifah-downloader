@@ -785,6 +785,14 @@ class Manager extends EventEmitter {
     if ('maxConcurrent' in s) this.settings.maxConcurrent = n(s.maxConcurrent, 1, 10, 3);
     if ('speedLimitKB' in s) this.settings.speedLimitKB = n(s.speedLimitKB, 0, 10_000_000, 0);
     if ('categorize' in s) this.settings.categorize = !!s.categorize;
+    if ('savedSites' in s && Array.isArray(s.savedSites)) {
+      // websites kept in "ดึงจากเว็บ" for one-click scanning (max 10)
+      const seen = new Set();
+      this.settings.savedSites = s.savedSites.map((x) => ({ name: String(x && x.name || '').trim().slice(0, 40), url: String(x && x.url || '').trim() }))
+        .filter((x) => /^https?:\/\/\S+$/i.test(x.url) && !seen.has(x.url) && seen.add(x.url))
+        .slice(0, 10)
+        .map((x) => ({ name: x.name || new URL(x.url).hostname.replace(/^www\./, ''), url: x.url }));
+    }
     this.throttle.limit = this.settings.speedLimitKB * 1024;
     this.persist();
     this.schedule();

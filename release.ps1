@@ -32,6 +32,10 @@ if ($LASTEXITCODE -ne 0) { throw 'การทดสอบระบบอัป�
 git add -A
 git commit -m "Release v$Version"
 git tag "v$Version"
+# Publish as the account set for this repo only (git config --local saifah.publisher <account>),
+# whatever account gh is currently switched to.
+$pub = git config --get saifah.publisher
+if ($pub) { $env:GH_TOKEN = gh auth token -u $pub }
 # git prints progress on stderr; don't let PowerShell treat that as an error
 $ErrorActionPreference = 'Continue'
 git push origin HEAD --tags 2>&1 | Out-Host

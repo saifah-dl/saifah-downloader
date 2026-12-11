@@ -343,6 +343,8 @@ function renderGrab() {
 function openGrab(prefill) {
   $('#grabErr').textContent = '';
   if (prefill) $('#grabUrl').value = prefill;
+  api('settings').then((s) => { state.settings = s; renderSites(); }).catch(() => {});
+  renderSites();
   $('#dlgGrab').showModal();
   $('#grabUrl').focus(); $('#grabUrl').select();
 }
@@ -359,12 +361,12 @@ $('#formGrab').addEventListener('submit', async (e) => {
   go.disabled = true; go.textContent = 'กำลังค้นหา…'; $('#grabErr').textContent = '';
   try {
     const r = await api('grab', { method: 'POST', body: { url } });
-    grab.items = r.items; grab.page = r.page; grab.cat = 'all'; grab.checked = new Set();
+    grab.items = r.items; grab.page = r.page; grab.title = r.title; grab.cat = 'all'; grab.checked = new Set();
     $('#grabFilter').value = '';
     $('#grabVideo').hidden = !r.pageSite;
     $('#grabResult').hidden = false;
     if (!r.items.length && !r.pageSite) $('#grabErr').textContent = 'ไม่พบไฟล์ให้ดาวน์โหลดในหน้านี้ (บางเว็บสร้างลิงก์ด้วยสคริปต์ ลองใช้ปุ่มของส่วนขยายในเบราว์เซอร์แทน)';
-    renderGrab();
+    renderGrab(); renderSites();
   } catch (err) { $('#grabErr').textContent = err.message; }
   finally { go.disabled = false; go.textContent = 'ค้นหาไฟล์'; }
 });
@@ -395,3 +397,46 @@ $('#grabDownload').onclick = async () => {
   } catch (err) { $('#grabErr').textContent = err.message; }
 };
 document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase() === 'g' && !document.querySelector('dialog[open]')) { e.preventDefault(); $('#btnGrab').click(); } });
+// saved websites in "ดึงจากเว็บ" (max 10)
+const MAX_SITES = 10;
+function sites() { return (state.settings && state.settings.savedSites) || []; }
+function renderSites() {
+  const list = sites();
+  const cur = $('#grabUrl').value.trim();
+  $('#grabSites').innerHTML = list.length
+    ? `<span class="hint">เว็บที่บันทึกไว้ (${list.length}/${MAX_SITES})</span>` + list.map((s, i) =>
+      `<span class="site${s.url === cur ? ' on' : ''}" title="${esc(s.url)}"><button type="button" data-site="${i}">${esc(s.name)}</button><button type="button" class="x" data-del="${i}" title="ลบออกจากรายการ">×</button></span>`).join('')
+    : '<span class="hint">กด ☆ บันทึก เพื่อเก็บเว็บที่เข้าบ่อยไว้ตรงนี้ (สูงสุด 10 เว็บ)</span>';
+  const saved = list.some((s) => s.url === cur);
+  $('#grabSave').textContent = saved ? '★ บันทึกแล้ว' : '☆ บันทึก';
+}
+async function saveSites(list) {
+  state.settings = await api('settings', { method: 'POST', body: { savedSites: list } });
+  renderSites();
+}
+$('#grabUrl').addEventListener('input', renderSites);
+$('#grabSites').addEventListener('click', async (e) => {
+  const del = e.target.closest('[data-del]');
+  if (del) { const list = sites().slice(); list.splice(Number(del.dataset.del), 1); await saveSites(list); return; }
+  const b = e.target.closest('[data-site]');
+  if (b) { $('#grabUrl').value = sites()[Number(b.dataset.site)].url; renderSites(); $('#formGrab').requestSubmit(); }
+});
+$('#grabSave').onclick = async () => {
+  const url = extractUrls($('#grabUrl').value)[0];
+  if (!url) { $('#grabErr').textContent = 'ใส่ลิงก์เว็บก่อนกดบันทึก'; return; }
+  const list = sites().slice();
+  const i = list.findIndex((s) => s.url === url);
+  if (i >= 0) { list.splice(i, 1); await saveSites(list); toast('ลบเว็บนี้ออกจากรายการแล้ว'); return; }
+  if (list.length >= MAX_SITES) { $('#grabErr').textContent = `บันทึกได้สูงสุด ${MAX_SITES} เว็บ ลบเว็บเก่าออกก่อน (กด × ที่ชื่อเว็บ)`; return; }
+  let name = '';
+  try { name = new URL(url).hostname.replace(/^www\./, ''); } catch {}
+  if (grab.page === url && grab.title) name = grab.title.slice(0, 40);
+  list.push({ name, url });
+  await saveSites(list);
+  toast('บันทึกเว็บแล้ว');
+};
+$('#grabOpen').onclick = async () => {
+  const url = extractUrls($('#grabUrl').value)[0];
+  if (!url) { $('#grabErr').textContent = 'ใส่ลิงก์เว็บก่อน'; return; }
+  try { await api('open-url', { method: 'POST', body: { url } }); toast('เปิดเว็บในเบราว์เซอร์แล้ว'); } catch (err) { $('#grabErr').textContent = err.message; }
+};
