@@ -30,6 +30,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 function openAppWindow() { platform.openAppWindow(APP_URL); }
 
 const manager = new Manager({ dataDir: DATA_DIR });
+const siteMem = new (require('./sitemem').SiteMemory)(DATA_DIR);
 const clients = new Set();
 const broadcast = (event, data) => { const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`; for (const c of clients) c.write(msg); };
 manager.on('update', (d) => broadcast('update', d));
@@ -110,10 +111,25 @@ async function api(req, res, origin, parts) {
     return send(res, 200, await grabber.grab(String(body.url || '').trim(), { cookie: body.cookie }), origin);
   }
 
+  // เว็บวิดีโอ: read a page of a site; remember what was seen in the data folder (sites.json)
   if (resource === 'feed' && method === 'POST') {
-    const r = await feed.feed(String((await readBody(req)).url || '').trim());
+    const body = await readBody(req);
+    const url = String(body.url || '').trim();
+    const site = String(body.site || url).trim();
+    const r = await feed.feed(url);
     for (const it of r.items) it.downloaded = manager.wasDownloaded(it.url, it.title);
+    r.firstVisit = siteMem.record(site, r.items, { firstPage: url === site, page: r.page, title: r.title, pager: r.pager, seenLocal: body.seenLocal });
     return send(res, 200, r, origin);
+  }
+  // the last clip list of a site (shown at once when its tab is opened) and the site open last time
+  if (resource === 'feed' && method === 'GET') {
+    const q = new URL(req.url, APP_URL).searchParams;
+    const site = q.get('site') || '';
+    if (!site) return send(res, 200, { last: siteMem.data.last || '' }, origin);
+    siteMem.setLast(site);
+    const e = siteMem.site(site);
+    const snap = e && e.snap ? { ...e.snap, items: e.snap.items.map((it) => ({ ...it, downloaded: manager.wasDownloaded(it.url, it.title) })) } : null;
+    return send(res, 200, { last: site, snap }, origin);
   }
 
   if (resource === 'open-url' && method === 'POST') {

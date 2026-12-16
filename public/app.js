@@ -514,13 +514,25 @@ async function showSites(url, focusNew) {
   state.view = 'sites';
   $('.content').hidden = true; $('#sitesView').hidden = false;
   try { state.settings = await api('settings'); } catch {}
+  if (url === undefined && !site.url) { try { site.url = (await api('feed')).last || ''; } catch {} }
   if (url === undefined) url = site.url || (sites()[0] && sites()[0].url) || '';
   site.url = url;
   $('#siteUrl').value = url;
   renderSiteTabs(); render();
   if (focusNew || !url) { site.items = []; site.err = ''; renderCards(); $('#siteUrl').focus(); return; }
   const c = site.cache.get(url);
-  if (c) { Object.assign(site, c); renderCards(); } else loadSite(url);
+  if (c) { Object.assign(site, c); renderCards(); return; }
+  // show the list saved last time at once; read the site again if it is older than 15 minutes
+  try {
+    const { snap } = await api('feed?site=' + encodeURIComponent(url));
+    if (snap && site.url === url) {
+      Object.assign(site, { page: snap.page, pager: snap.pager, title: snap.title, items: snap.items, firstVisit: snap.firstVisit, savedAt: snap.at, err: '' });
+      site.cache.set(url, { page: site.page, pager: site.pager, title: site.title, items: site.items, firstVisit: site.firstVisit, savedAt: site.savedAt, err: '' });
+      renderCards();
+      if (Date.now() - snap.at < 15 * 60000) return;
+    }
+  } catch {}
+  if (site.url === url) loadSite(url);
 }
 function renderSiteTabs() {
   const list = sites();
@@ -536,15 +548,14 @@ async function loadSite(url, pageUrl) {
   $('#siteCards').scrollTop = 0;
   $('#siteGo').disabled = true; $('#siteGo').textContent = 'กำลังโหลด…';
   try {
-    const r = await api('feed', { method: 'POST', body: { url: pageUrl || url } });
-    let prev = null;
-    try { prev = JSON.parse(localStorage.getItem(seenKey(url)) || 'null'); } catch {}
-    const prevSet = new Set(prev || []);
-    // only page 1 tells what is new since last time; later pages are just remembered
-    for (const it of r.items) it.isNew = !pageUrl && !!prev && !prevSet.has(it.url);
-    localStorage.setItem(seenKey(url), JSON.stringify([...new Set([...r.items.map((x) => x.url), ...(prev || [])])].slice(0, 3000)));
-    Object.assign(site, { page: r.page, pager: r.pager || null, title: r.title, items: r.items, firstVisit: !prev && !pageUrl, err: r.items.length ? '' : 'ไม่พบรายการคลิปในหน้านี้ ลองใส่ลิงก์หน้ารวมคลิป (เช่น หน้าคลิปใหม่ล่าสุด) หรือกด 🌐 Chrome แล้วใช้ปุ่มเขียวบนวิดีโอ' });
-    if (!pageUrl) site.cache.set(url, { page: site.page, pager: site.pager, title: site.title, items: site.items, firstVisit: site.firstVisit, err: site.err });
+    // older versions kept the "seen" list in the browser: hand it to the app once, then forget it
+    let seenLocal = null;
+    try { seenLocal = JSON.parse(localStorage.getItem(seenKey(url)) || 'null'); } catch {}
+    const r = await api('feed', { method: 'POST', body: { url: pageUrl || url, site: url, seenLocal } });
+    if (seenLocal) localStorage.removeItem(seenKey(url));
+    // isNew comes from the app: only page 1 tells what is new since last time
+    Object.assign(site, { page: r.page, pager: r.pager || null, title: r.title, items: r.items, firstVisit: !!r.firstVisit && !pageUrl, savedAt: Date.now(), err: r.items.length ? '' : 'ไม่พบรายการคลิปในหน้านี้ ลองใส่ลิงก์หน้ารวมคลิป (เช่น หน้าคลิปใหม่ล่าสุด) หรือกด 🌐 Chrome แล้วใช้ปุ่มเขียวบนวิดีโอ' });
+    if (!pageUrl) site.cache.set(url, { page: site.page, pager: site.pager, title: site.title, items: site.items, firstVisit: site.firstVisit, savedAt: site.savedAt, err: site.err });
   } catch (err) { site.err = err.message + ' · ลองกด 🌐 Chrome เพื่อเปิดในเบราว์เซอร์แล้วใช้ปุ่มเขียวบนวิดีโอ'; }
   finally { site.loading = false; $('#siteGo').disabled = false; $('#siteGo').textContent = 'โหลดรายการ'; renderCards(); }
 }
@@ -576,7 +587,7 @@ function renderCards() {
   const rest = show.filter(([it]) => !(it.isNew && !isDone(it)));
   const nNew = site.items.filter((it) => it.isNew).length, nDone = site.items.filter(isDone).length;
   const pg = site.pager && site.pager.page && (site.pager.next || site.pager.prev) ? `หน้า ${site.pager.page}${site.pager.last ? ' / ' + site.pager.last : ''} · ` : '';
-  $('#siteInfo').textContent = `${site.title ? site.title.slice(0, 50) + ' · ' : ''}${pg}${site.items.length} คลิป · ใหม่ ${nNew} · โหลดแล้ว ${nDone}${site.firstVisit ? ' · เปิดครั้งแรก (ครั้งหน้าคลิปที่เพิ่มขึ้นจะมีป้าย “ใหม่”)' : ''}`;
+  $('#siteInfo').textContent = `${site.title ? site.title.slice(0, 50) + ' · ' : ''}${pg}${site.items.length} คลิป · ใหม่ ${nNew} · โหลดแล้ว ${nDone}${site.savedAt ? ' · อัปเดต ' + new Date(site.savedAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : ''}${site.firstVisit ? ' · เปิดครั้งแรก (ครั้งหน้าคลิปที่เพิ่มขึ้นจะมีป้าย “ใหม่”)' : ''}`;
   el.innerHTML = (fresh.length ? `<div class="sec">🆕 คลิปใหม่ตั้งแต่ครั้งที่แล้ว (${fresh.length})</div>` + fresh.map(([it, i]) => cardHtml(it, i)).join('') + (rest.length ? '<div class="sec">คลิปทั้งหมด</div>' : '') : '')
     + rest.map(([it, i]) => cardHtml(it, i)).join('')
     || '<div class="sites-empty">ไม่มีคลิปตามตัวกรองที่เลือก</div>';

@@ -779,7 +779,11 @@ class Manager extends EventEmitter {
 
   changed(d) {
     if (d.status !== 'completed') this.missing.delete(d.id);
-    if (d.status === 'completed') { this.remember(d.url, d.referer, d.pageUrl); this.rememberName(d.filename); }
+    if (d.status === 'completed') {
+      const before = this.history.size;
+      this.remember(d.url, d.referer, d.pageUrl); this.rememberName(d.filename);
+      if (this.history.size !== before) this.saveNow(); // a finished clip is remembered right away
+    }
     this.emit('update', d.view());
   }
 
@@ -875,7 +879,7 @@ class Manager extends EventEmitter {
         .map((x) => ({ name: x.name || new URL(x.url).hostname.replace(/^www\./, ''), url: x.url }));
     }
     this.throttle.limit = this.settings.speedLimitKB * 1024;
-    this.persist();
+    this.saveNow(); // settings (saved sites, folder …) are written at once so they are never lost
     this.schedule();
     return this.settings;
   }
