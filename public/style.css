@@ -177,6 +177,8 @@ dialog label.grab-item { flex-direction: row; align-items: center; gap: 9px; pad
 .card .acts { display: flex; gap: 6px; padding: 4px 9px 9px; }
 .card .acts .btn { padding: 4px 10px; font-size: 12px; }
 .card .acts .btn.primary { flex: 1; }
+.card .acts .got { flex: 1; align-self: center; font-size: 12px; color: #4f9a6e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .acts .btn.redl { padding: 3px 8px; font-size: 11px; }
 .sites-empty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 40px 10px; line-height: 1.7; }.nav .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cards { grid-auto-rows: max-content; }
 .card > * { flex: none; }

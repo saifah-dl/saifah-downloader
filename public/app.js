@@ -570,7 +570,7 @@ function cardHtml(it, i) {
   return `<div class="card${it.isNew && !done ? ' new' : ''}${done ? ' done' : ''}" title="${esc(it.title)}">
     <div class="pic">${it.thumb ? `<img src="${esc(it.thumb)}" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="this.remove()">` : ''}${badge}${it.duration ? `<span class="dur">${esc(it.duration)}</span>` : ''}</div>
     <div class="t">${esc(it.title)}</div>
-    <div class="acts"><button type="button" class="btn primary" data-dl="${i}">${done ? 'โหลดอีกครั้ง' : d ? 'อยู่ในรายการ' : '⬇ ดาวน์โหลด'}</button><button type="button" class="btn" data-open="${i}" title="เปิดคลิปนี้ใน Chrome">🌐</button></div>
+    <div class="acts">${done ? `<span class="got">✓ อยู่ในเครื่องแล้ว</span><button type="button" class="btn redl" data-dl="${i}" title="ดาวน์โหลดคลิปนี้อีกครั้ง">↻ โหลดซ้ำ</button>` : `<button type="button" class="btn primary" data-dl="${i}">${d ? 'อยู่ในรายการ' : '⬇ ดาวน์โหลด'}</button>`}<button type="button" class="btn" data-open="${i}" title="เปิดคลิปนี้ใน Chrome">🌐</button></div>
   </div>`;
 }
 function renderCards() {
@@ -584,12 +584,15 @@ function renderCards() {
   const hideDone = $('#siteHideDone').checked, onlyNew = $('#siteOnlyNew').checked;
   const show = site.items.map((it, i) => [it, i]).filter(([it]) => !(hideDone && isDone(it)) && !(onlyNew && !it.isNew));
   const fresh = show.filter(([it]) => it.isNew && !isDone(it));
-  const rest = show.filter(([it]) => !(it.isNew && !isDone(it)));
+  // clips not downloaded yet come first; downloaded ones go to the end of the page
+  const rest = show.filter(([it]) => !(it.isNew && !isDone(it)) && !isDone(it));
+  const done = show.filter(([it]) => isDone(it));
   const nNew = site.items.filter((it) => it.isNew).length, nDone = site.items.filter(isDone).length;
   const pg = site.pager && site.pager.page && (site.pager.next || site.pager.prev) ? `หน้า ${site.pager.page}${site.pager.last ? ' / ' + site.pager.last : ''} · ` : '';
   $('#siteInfo').textContent = `${site.title ? site.title.slice(0, 50) + ' · ' : ''}${pg}${site.items.length} คลิป · ใหม่ ${nNew} · โหลดแล้ว ${nDone}${site.savedAt ? ' · อัปเดต ' + new Date(site.savedAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : ''}${site.firstVisit ? ' · เปิดครั้งแรก (ครั้งหน้าคลิปที่เพิ่มขึ้นจะมีป้าย “ใหม่”)' : ''}`;
-  el.innerHTML = (fresh.length ? `<div class="sec">🆕 คลิปใหม่ตั้งแต่ครั้งที่แล้ว (${fresh.length})</div>` + fresh.map(([it, i]) => cardHtml(it, i)).join('') + (rest.length ? '<div class="sec">คลิปทั้งหมด</div>' : '') : '')
+  el.innerHTML = (fresh.length ? `<div class="sec">🆕 คลิปใหม่ตั้งแต่ครั้งที่แล้ว (${fresh.length})</div>` + fresh.map(([it, i]) => cardHtml(it, i)).join('') + (rest.length ? '<div class="sec">ยังไม่ได้โหลด</div>' : '') : '')
     + rest.map(([it, i]) => cardHtml(it, i)).join('')
+    + (done.length ? `<div class="sec">✓ โหลดแล้ว (${done.length})</div>` + done.map(([it, i]) => cardHtml(it, i)).join('') : '')
     || '<div class="sites-empty">ไม่มีคลิปตามตัวกรองที่เลือก</div>';
   el.innerHTML += pagerHtml();
   $('#sitePagerTop').innerHTML = pagerHtml(true);
