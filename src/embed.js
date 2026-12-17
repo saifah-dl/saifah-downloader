@@ -64,14 +64,36 @@ const PLAYERS = [
   },
 ];
 
-async function findStream(pageUrl, referer = '', depth = 0, seen = new Set()) {
+function* playerSources(html, base, tags) {
+  for (const [tag] of html.matchAll(tags)) {
+    const attrs = new Map();
+    for (const m of tag.matchAll(/\s+([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
+      attrs.set(m[1].toLowerCase(), m[2] ?? m[3] ?? m[4]);
+    }
+    for (const key of ['data-src', 'data-lazy-src', 'src']) {
+      const raw = attrs.get(key)?.trim();
+      if (!raw || raw.startsWith('#')) continue;
+      let u;
+      try { u = new URL(unescape(raw), base); } catch { continue; }
+      if (!/^https?:$/.test(u.protocol) || u.username || u.password || isAd(u.href) || /\/(ads?|preroll|vast)\//i.test(u.pathname)) continue;
+      u.hash = '';
+      yield u;
+    }
+  }
+}
+
+async function findStream(pageUrl, referer = '', depth = 0, seen = new Set(), cached) {
   if (depth > MAX_DEPTH || seen.has(pageUrl) || seen.size > 12) return null;
   seen.add(pageUrl);
   for (const p of PLAYERS) {
     const m = pageUrl.match(p.test);
     if (m) { const s = await p.resolve(m, pageUrl).catch(() => null); if (s) return { url: s, referer: pageUrl }; }
   }
-  const { url, body: html } = await get(pageUrl, referer);
+  const { url, body: html } = cached || await get(pageUrl, referer);
+  // Resolve relative media against the final document URL after redirects.
+  for (const media of playerSources(html, url, /<(?:video|source)\b[^>]*>/gi)) {
+    if (/\.(?:mp4|m3u8)$/i.test(media.pathname)) return { url: media.href, referer: url };
+  }
   // 1) a stream written straight into the page
   for (const m of html.matchAll(/https?:\\?\/\\?\/[^"'\s<>()]+?\.(?:m3u8|mp4)(?:\?[^"'\s<>()]*)?(?=["'\s<>()]|$)/gi)) {
     const s = unescape(m[0]);
@@ -91,10 +113,8 @@ async function findStream(pageUrl, referer = '', depth = 0, seen = new Set()) {
     if (s) return { url: s, referer: url };
   }
   // 2) players inside frames
-  for (const m of html.matchAll(/<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
-    let src; try { src = new URL(unescape(m[1]), url).href; } catch { continue; }
-    if (!/^https?:/i.test(src) || isAd(src)) continue;
-    const found = await findStream(src, url, depth + 1, seen).catch(() => null);
+  for (const frame of playerSources(html, url, /<iframe\b[^>]*>/gi)) {
+    const found = await findStream(frame.href, url, depth + 1, seen).catch(() => null);
     if (found) return found;
   }
   return null;
@@ -104,7 +124,7 @@ async function findStream(pageUrl, referer = '', depth = 0, seen = new Set()) {
 async function resolveEmbedded(pageUrl) {
   const top = await get(pageUrl, '').catch(() => null);
   if (!top) return null;
-  const found = await findStream(pageUrl).catch(() => null);
+  const found = await findStream(pageUrl, '', 0, new Set(), top).catch(() => null);
   return found ? { ...found, title: titleOf(top.body) } : null;
 }
 

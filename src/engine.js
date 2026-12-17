@@ -232,7 +232,17 @@ class Download extends EventEmitter {
         try { res = await fetch(this.url, { headers: this.headers({ Range: 'bytes=0-0' }), redirect: 'follow', signal: ctrl.signal }); break; }
         catch (e) { if (ctrl.signal.aborted || i >= 3) throw e; await new Promise((ok) => setTimeout(ok, 1000 * (i + 1))); }
       }
-      if (!res.ok) throw new Error(`เซิร์ฟเวอร์ตอบกลับ HTTP ${res.status}`);
+      // Only retry the initial probe, never replace a partial download with a full response.
+      if (res.status === 416) {
+        await res.body?.cancel();
+        res = await fetch(this.url, { headers: this.headers(), redirect: 'follow', signal: ctrl.signal });
+        if (res.status === 206) throw new Error('เซิร์ฟเวอร์ส่งไฟล์มาไม่ครบ (HTTP 206)');
+      }
+      if (!res.ok) {
+        const hint = [403, 404].includes(res.status) && new URL(this.url).pathname.endsWith('/')
+          ? ' กรุณาตรวจสิทธิ์และใช้ลิงก์เต็มของคลิปที่ต้องการ' : '';
+        throw new Error(`เซิร์ฟเวอร์ตอบกลับ HTTP ${res.status}${hint}`);
+      }
       this.finalUrl = res.url || this.url;
       const cr = res.headers.get('content-range');
       const total = cr && cr.match(/\/(\d+)\s*$/);
@@ -244,12 +254,19 @@ class Download extends EventEmitter {
         this.size = Number.isFinite(len) && len > 0 ? len : -1;
         this.resumable = false;
       }
-      if (!this.filename) this.filename = sanitizeName(nameFromHeaders(res, this.finalUrl));
       const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!this.filename) {
+        const name = sanitizeName(nameFromHeaders(res, this.finalUrl));
+        const ext = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov' }[ct.split(';')[0].trim()];
+        this.filename = ext && typeof ext === 'string' && !path.extname(name) ? name + ext : name;
+      }
       if (/mpegurl/.test(ct) || /\.m3u8$/i.test(new URL(this.finalUrl).pathname)) this.kind = 'hls';
-      else if (ct.startsWith('text/html') && findTool('yt-dlp')) { this.kind = 'ytdlp'; this.filename = ''; this.size = -1; } // a web page: let yt-dlp find the video
-      ctrl.abort();
+      else if (ct.startsWith('text/html') && !/^attachment\b/i.test(res.headers.get('content-disposition') || '')) {
+        // Try the built-in player resolver before requiring an external tool.
+        this.kind = 'ytdlp'; this.filename = ''; this.size = -1;
+      }
     } finally {
+      ctrl.abort();
       this.controllers.delete(ctrl);
     }
   }

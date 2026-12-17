@@ -35,7 +35,27 @@ const MASTER = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\n
 const MEDIA = '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-KEY:METHOD=AES-128,URI="/hls/key.bin"\n' + hlsEnc.map((_, i) => `#EXTINF:4.0,\nseg${i}.ts`).join('\n') + '\n#EXT-X-ENDLIST\n';
 let hlsHits360 = 0;
 
+let deniedHits = 0;
 const files = http.createServer((req, res) => {
+  if (req.url === '/private/') {
+    deniedHits++;
+    res.writeHead(403); return res.end();
+  }
+  if (req.url === '/media/asset/?id=1&part=2') {
+    if (req.headers.range) { res.writeHead(416); return res.end(); }
+    res.writeHead(200, { 'Content-Type': 'video/mp4; charset=binary', 'Content-Length': 5 });
+    return res.end('whole');
+  }
+  if (req.url === '/watch' || req.url === '/embed/player') {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    return res.end(req.url === '/watch'
+      ? '<iframe data-lazy-src="/embed/player" src="about:blank"></iframe>'
+      : '<video><source src="/ads/ignore.mp4"><source src="../clip.mp4?a=1&amp;b=2"></video>');
+  }
+  if (req.url === '/clip.mp4?a=1&b=2' && req.headers.referer === 'http://127.0.0.1:9797/embed/player') {
+    res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': 5 });
+    return res.end('media');
+  }
   if (req.url.startsWith('/hls/')) {
     const p = req.url.split('?')[0];
     if (p === '/hls/master.m3u8') { res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }); return res.end(MASTER); }
@@ -119,10 +139,24 @@ async function waitFor(id, pred, ms = 60000) { const t = Date.now(); for (;;) { 
   check('hls decrypted bytes match', d.savePath.endsWith('.ts') ? hash(fs.readFileSync(d.savePath)) === hlsExpected : true);
   check('hls temp parts removed', !fs.existsSync(d.savePath + '.parts'));
 
-  // 7. state persisted to disk
+  // 7. Embedded player with a relative source and a lazy frame.
+  const [page] = await api('downloads', { method: 'POST', body: { url: 'http://127.0.0.1:9797/watch' } });
+  d = await waitFor(page.id, x => x.status === 'completed' || x.status === 'error');
+  check('lazy frame and relative media with query and referer', d.status === 'completed' && fs.readFileSync(d.savePath, 'utf8') === 'media', d.error);
+
+  // 8. An extensionless media endpoint only supports full requests.
+  const [whole] = await api('downloads', { method: 'POST', body: { url: 'http://127.0.0.1:9797/media/asset/?id=1&part=2' } });
+  d = await waitFor(whole.id, x => x.status === 'completed' || x.status === 'error');
+  check('416 full download preserves query and bytes', d.status === 'completed' && !d.resumable && fs.readFileSync(d.savePath, 'utf8') === 'whole', d.error);
+  check('extension from media type', d.filename === 'asset.mp4', d.filename);
+  const [denied] = await api('downloads', { method: 'POST', body: { url: 'http://127.0.0.1:9797/private/' } });
+  d = await waitFor(denied.id, x => x.status === 'completed' || x.status === 'error');
+  check('403 stops without fallback', d.status === 'error' && /403/.test(d.error) && deniedHits === 1);
+
+  // 9. state persisted to disk
   await sleep(1200); // state is written 0.5 s after the last change
   const st = JSON.parse(fs.readFileSync(path.join(tmp, 'data', 'state.json'), 'utf8'));
-  check('state.json saved', st.downloads.length === 5, `count=${st.downloads.length}`);
+  check('state.json saved', st.downloads.length === 8, `count=${st.downloads.length}`);
 
   srv.kill(); files.close();
   fs.rmSync(tmp, { recursive: true, force: true });
