@@ -81,7 +81,7 @@ async function api(req, res, origin, parts) {
   }
 
   if (resource === 'settings') {
-    if (method === 'GET') return send(res, 200, { ...manager.settings, categories: Object.keys(CATEGORIES).concat('อื่นๆ') }, origin);
+    if (method === 'GET') return send(res, 200, { ...manager.settings, autoNow: manager.auto.limit, categories: Object.keys(CATEGORIES).concat('อื่นๆ') }, origin);
     if (method === 'POST') return send(res, 200, manager.updateSettings(await readBody(req)), origin);
   }
 

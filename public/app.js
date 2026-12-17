@@ -255,7 +255,7 @@ document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('cli
 $('#btnSettings').onclick = async () => {
   state.settings = await api('settings');
   const s = state.settings;
-  $('#setDir').value = s.downloadDir; $('#setCat').checked = s.categorize; $('#setConn').value = s.connections; $('#setMax').value = s.maxConcurrent; $('#setLimit').value = s.speedLimitKB;
+  $('#setDir').value = s.downloadDir; $('#setCat').checked = s.categorize; $('#setConn').value = s.connections; $('#setMax').value = s.maxConcurrent; $('#setAuto').checked = s.autoConcurrent !== false; $('#setMax').disabled = $('#setAuto').checked; $('#setAuto').onchange = () => { $('#setMax').disabled = $('#setAuto').checked; }; $('#autoNow').textContent = s.autoConcurrent !== false && s.autoNow ? '· ตอนนี้ ' + s.autoNow + ' ไฟล์' : ''; $('#setLimit').value = s.speedLimitKB;
   $('#dlgSettings').showModal();
   refreshTools();
   refreshVersion(false);
@@ -278,7 +278,7 @@ document.querySelectorAll('[data-ext]').forEach((b) => b.onclick = () => api('op
 $('#setBrowse').onclick = async () => { const { path } = await api('pick-folder', { method: 'POST' }); if (path) $('#setDir').value = path; };
 $('#formSettings').addEventListener('submit', async (e) => {
   e.preventDefault();
-  state.settings = await api('settings', { method: 'POST', body: { downloadDir: $('#setDir').value, categorize: $('#setCat').checked, connections: $('#setConn').value, maxConcurrent: $('#setMax').value, speedLimitKB: $('#setLimit').value } });
+  state.settings = await api('settings', { method: 'POST', body: { downloadDir: $('#setDir').value, categorize: $('#setCat').checked, connections: $('#setConn').value, maxConcurrent: $('#setMax').value, autoConcurrent: $('#setAuto').checked, speedLimitKB: $('#setLimit').value } });
   $('#dlgSettings').close(); toast('บันทึกการตั้งค่าแล้ว');
 });
 

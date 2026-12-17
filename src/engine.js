@@ -671,6 +671,7 @@ class Manager extends EventEmitter {
       downloadDir: path.join(require('os').homedir(), 'Downloads', 'SaiFahDL'),
       connections: 8,
       maxConcurrent: 3,
+      autoConcurrent: true, // let the app find how many downloads at once are fastest
       speedLimitKB: 0,
       categorize: true,
       ...settings,
@@ -678,6 +679,7 @@ class Manager extends EventEmitter {
     this.downloads = new Map();
     this.throttle = new Throttle();
     this.bytesWindow = new Map();
+    this.auto = new (require('./autolimit').AutoLimit)();
     this.persistTimer = null;
     // pages and files downloaded before (kept after the list is cleared), so video sites can mark them "โหลดแล้ว"
     this.history = new Set();
@@ -769,7 +771,14 @@ class Manager extends EventEmitter {
   addBytes(d, n) { this.bytesWindow.set(d.id, (this.bytesWindow.get(d.id) || 0) + n); }
 
   tick() {
-    let any = false;
+    let any = false, total = 0;
+    for (const n of this.bytesWindow.values()) total += n;
+    if (this.settings.autoConcurrent) {
+      const all = [...this.downloads.values()];
+      const before = this.auto.limit;
+      this.auto.sample(total, all.filter((d) => d.status === 'downloading').length, all.filter((d) => d.status === 'queued').length);
+      if (this.auto.limit > before) this.schedule(); // fewer: running ones finish, no new one starts
+    }
     for (const d of this.downloads.values()) {
       if (d.status !== 'downloading') continue;
       const n = this.bytesWindow.get(d.id) || 0;
@@ -794,9 +803,12 @@ class Manager extends EventEmitter {
 
   list() { return [...this.downloads.values()].sort((a, b) => b.createdAt - a.createdAt).map((d) => d.view()); }
 
+  // how many downloads may run at once now (the automatic count, or the number set by the user)
+  concurrency() { return this.settings.autoConcurrent ? this.auto.limit : this.settings.maxConcurrent; }
+
   schedule() {
     const running = [...this.downloads.values()].filter((d) => d.running).length;
-    let slots = this.settings.maxConcurrent - running;
+    let slots = this.concurrency() - running;
     const queued = [...this.downloads.values()].filter((d) => d.status === 'queued' && !d.running).sort((a, b) => a.createdAt - b.createdAt);
     for (const d of queued) {
       if (slots-- <= 0) break;
@@ -873,6 +885,7 @@ class Manager extends EventEmitter {
     if ('downloadDir' in s && String(s.downloadDir).trim()) this.settings.downloadDir = path.resolve(String(s.downloadDir).trim());
     if ('connections' in s) this.settings.connections = n(s.connections, 1, 32, 8);
     if ('maxConcurrent' in s) this.settings.maxConcurrent = n(s.maxConcurrent, 1, 10, 3);
+    if ('autoConcurrent' in s) this.settings.autoConcurrent = !!s.autoConcurrent;
     if ('speedLimitKB' in s) this.settings.speedLimitKB = n(s.speedLimitKB, 0, 10_000_000, 0);
     if ('categorize' in s) this.settings.categorize = !!s.categorize;
     if ('savedSites' in s && Array.isArray(s.savedSites)) {
