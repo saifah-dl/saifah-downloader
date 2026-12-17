@@ -20,6 +20,33 @@ async function get(url, referer, json) {
   throw lastErr;
 }
 
+// POST {} to a player's API (some players hand out the stream host this way)
+async function post(url, frameUrl) {
+  let lastErr;
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise((ok) => setTimeout(ok, 800 * i));
+    try {
+      const o = new URL(frameUrl).origin;
+      const r = await fetch(url, { method: 'POST', body: '{}', headers: { 'User-Agent': UA, 'Content-Type': 'application/json', Referer: o + '/', Origin: o }, signal: AbortSignal.timeout(15000) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+
+// Players configured by a script that sets window.PLAYER_MASTER_URL (the stream) or, when that is
+// empty, window.PLAYER_PROXY_SELECTION_URL (an API that answers a POST with { masterUrl }).
+async function fromPlayerConfig(text, frameUrl) {
+  const val = (k) => { const m = text.match(new RegExp('PLAYER_' + k + '\\s*=\\s*["\']([^"\']*)["\']')); return m ? unescape(m[1]) : ''; };
+  const master = val('MASTER_URL');
+  if (/^https?:\/\//i.test(master)) return master;
+  const api = val('PROXY_SELECTION_URL');
+  if (!/^https?:\/\//i.test(api)) return null;
+  const j = await post(api, frameUrl);
+  return j && typeof j.masterUrl === 'string' && /^https?:\/\//i.test(j.masterUrl) ? j.masterUrl : null;
+}
+
 const unescape = (s) => s.replace(/\\\//g, '/').replace(/&amp;/g, '&');
 const titleOf = (html) => {
   const m = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)/i) || html.match(/<title[^>]*>([^<]+)<\/title>/i);
@@ -49,6 +76,19 @@ async function findStream(pageUrl, referer = '', depth = 0, seen = new Set()) {
   for (const m of html.matchAll(/https?:\\?\/\\?\/[^"'\s<>()]+?\.(?:m3u8|mp4)(?:\?[^"'\s<>()]*)?(?=["'\s<>()]|$)/gi)) {
     const s = unescape(m[0]);
     if (!isAd(s) && !/\/(ads?|preroll|vast)\//i.test(s)) return { url: s, referer: url };
+  }
+  // 1b) a player whose stream comes from its config (inline, or a config script of the frame)
+  if (/PLAYER_(MASTER_URL|PROXY_SELECTION_URL)/.test(html)) {
+    const s = await fromPlayerConfig(html, url).catch(() => null);
+    if (s) return { url: s, referer: url };
+  }
+  for (const m of html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']*config[^"']*)["']/gi)) {
+    let src; try { src = new URL(unescape(m[1]), url).href; } catch { continue; }
+    if (isAd(src)) continue;
+    const cfg = await get(src, url).catch(() => null);
+    if (!cfg || !/PLAYER_(MASTER_URL|PROXY_SELECTION_URL)/.test(cfg.body)) continue;
+    const s = await fromPlayerConfig(cfg.body, url).catch(() => null);
+    if (s) return { url: s, referer: url };
   }
   // 2) players inside frames
   for (const m of html.matchAll(/<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {

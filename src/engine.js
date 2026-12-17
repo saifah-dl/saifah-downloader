@@ -226,7 +226,12 @@ class Download extends EventEmitter {
     const ctrl = new AbortController();
     this.controllers.add(ctrl);
     try {
-      const res = await fetch(this.url, { headers: this.headers({ Range: 'bytes=0-0' }), redirect: 'follow', signal: ctrl.signal });
+      // some sites reset the first connection: try a few times before giving up
+      let res;
+      for (let i = 0; ; i++) {
+        try { res = await fetch(this.url, { headers: this.headers({ Range: 'bytes=0-0' }), redirect: 'follow', signal: ctrl.signal }); break; }
+        catch (e) { if (ctrl.signal.aborted || i >= 3) throw e; await new Promise((ok) => setTimeout(ok, 1000 * (i + 1))); }
+      }
       if (!res.ok) throw new Error(`เซิร์ฟเวอร์ตอบกลับ HTTP ${res.status}`);
       this.finalUrl = res.url || this.url;
       const cr = res.headers.get('content-range');
