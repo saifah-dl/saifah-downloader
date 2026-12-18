@@ -156,6 +156,8 @@ async function feed(pageUrl) {
   const html = (await res.text()).slice(0, 8e6);
   const page = res.url || u.href;
   const title = clean((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html) || [])[1]);
+  const browse = await require('./browse-feed').readBrowse(new URL(page), html);
+  if (browse) return browse;
   let items = readHtml(html, page);
   if (items.length < 3) {
     const y = await readWithYtdlp(page);
