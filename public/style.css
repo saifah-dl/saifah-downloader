@@ -211,3 +211,5 @@ button.pp { cursor: pointer; }
 .pp.stop.err { background: #fee2e2; color: #b91c1c; }
 .pp.done { background: transparent; color: #16a34a; }
 .pp.gone { background: transparent; color: #9ca3af; }
+
+.card .acts .cover-dl { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }

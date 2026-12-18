@@ -570,7 +570,7 @@ function cardHtml(it, i) {
   return `<div class="card${it.isNew && !done ? ' new' : ''}${done ? ' done' : ''}" title="${esc(it.title)}">
     <div class="pic">${it.thumb ? `<img src="${esc(it.thumb)}" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="this.remove()">` : ''}${badge}${it.duration ? `<span class="dur">${esc(it.duration)}</span>` : ''}</div>
     <div class="t">${esc(it.title)}</div>
-    <div class="acts">${done ? `<span class="got">✓ อยู่ในเครื่องแล้ว</span><button type="button" class="btn redl" data-dl="${i}" title="ดาวน์โหลดคลิปนี้อีกครั้ง">↻ โหลดซ้ำ</button>` : `<button type="button" class="btn primary" data-dl="${i}">${d ? 'อยู่ในรายการ' : '⬇ ดาวน์โหลด'}</button>`}<button type="button" class="btn" data-open="${i}" title="เปิดคลิปนี้ใน Chrome">🌐</button></div>
+    <div class="acts">${done ? `<span class="got">✓ อยู่ในเครื่องแล้ว</span><button type="button" class="btn redl" data-dl="${i}" title="ดาวน์โหลดคลิปนี้อีกครั้ง">↻ โหลดซ้ำ</button>` : `<button type="button" class="btn primary" data-dl="${i}">${d ? 'อยู่ในรายการ' : '⬇ ดาวน์โหลด'}</button>`}${it.thumb ? `<button type="button" class="btn cover-dl" data-cover="${i}" title="??????????????" aria-label="??????????????"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M13 3H3v18h18v-8M3 16l5-5 5 5"/><circle cx="8" cy="7" r="1"/><path d="M18 2v10m-4-4 4 4 4-4"/></svg></button>` : ''}<button type="button" class="btn" data-open="${i}" title="เปิดคลิปนี้ใน Chrome">🌐</button></div>
   </div>`;
 }
 function renderCards() {
@@ -640,6 +640,22 @@ $('#siteChrome').onclick = () => { const url = extractUrls($('#siteUrl').value)[
 $('#siteHideDone').addEventListener('change', renderCards);
 $('#siteOnlyNew').addEventListener('change', renderCards);
 $('#siteCards').addEventListener('click', async (e) => {
+  const cover = e.target.closest('[data-cover]');
+  if (cover) {
+    if (cover.disabled) return;
+    const it = site.items[Number(cover.dataset.cover)];
+    if (!it || !it.thumb) return;
+    let imageUrl;
+    try { imageUrl = new URL(it.thumb); if (!/^https?:$/.test(imageUrl.protocol)) throw new Error(); }
+    catch { toast('????????????????????'); return; }
+    cover.disabled = true;
+    try {
+      await api('downloads', { method: 'POST', body: { url: imageUrl.href, referer: site.page || site.url } });
+      toast('???????????????????????????????');
+    } catch (err) { toast(err.message); }
+    finally { cover.disabled = false; }
+    return;
+  }
   const o = e.target.closest('[data-open]');
   if (o) { api('open-url', { method: 'POST', body: { url: site.items[Number(o.dataset.open)].url } }).catch((err) => toast(err.message)); return; }
   const b = e.target.closest('[data-dl]'); if (!b) return;
