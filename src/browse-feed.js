@@ -1,5 +1,11 @@
 'use strict';
 
+function displayTitle(item) {
+  const text = value => typeof value === 'string' ? value.trim() : '';
+  const name = text(item.name_th), title = text(item.title);
+  return name && title && name !== title ? `${name} ${title}` : name || title || text(item.slug);
+}
+
 // The browse page renders its cards client-side. Use its public listing API.
 async function readBrowse(u, html, request = fetch) {
   if (u.pathname !== '/browse' || u.searchParams.get('tab') !== 'jav') return null;
@@ -23,6 +29,6 @@ async function readBrowse(u, html, request = fetch) {
   const last = Math.max(page, Number(data.last_page) || page);
   const link = n => { const v = new URL(u); v.searchParams.set('page', String(n)); return v.href; };
   const safeImage = v => { try { const x = new URL(v); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
-  return { page: u.href, title: 'รายการวิดีโอ', via: 'public-api', items: data.data.filter(v => v && typeof v.slug === 'string' && v.slug).slice(0, 120).map(v => ({ url: `${u.origin}/jav/${encodeURIComponent(v.slug)}`, title: typeof v.title === 'string' ? v.title : v.slug, thumb: safeImage(v.cover_image_url || v.thumbnail_url), duration: '' })), pager: { page, last, next: page < last ? link(page + 1) : '', prev: page > 1 ? link(page - 1) : '' } };
+  return { page: u.href, title: 'รายการวิดีโอ', via: 'public-api', items: data.data.filter(v => v && typeof v.slug === 'string' && v.slug).slice(0, 120).map(v => ({ url: `${u.origin}/jav/${encodeURIComponent(v.slug)}`, title: displayTitle(v), thumb: safeImage(v.cover_image_url || v.thumbnail_url), duration: '' })), pager: { page, last, next: page < last ? link(page + 1) : '', prev: page > 1 ? link(page - 1) : '' } };
 }
 module.exports = { readBrowse };
