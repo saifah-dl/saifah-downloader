@@ -183,8 +183,8 @@ class Download extends EventEmitter {
   get downloaded() { return this.ytd ? this.ytd.bytes : this.hls ? this.hls.bytes : this.segments.reduce((a, s) => a + s.downloaded, 0); }
 
   toJSON() {
-    const { id, url, pageUrl, finalUrl, referer, cookie, userAgent, filename, savePath, size, resumable, segments, status, error, connections, category, createdAt, completedAt, kind, hls, quality, ytd } = this;
-    return { id, url, pageUrl, finalUrl, referer, cookie, userAgent, filename, savePath, size, resumable, segments, status, error, connections, category, createdAt, completedAt, kind, hls, quality, ytd };
+    const { id, url, pageUrl, finalUrl, referer, cookie, userAgent, filename, savePath, size, resumable, segments, status, error, connections, category, createdAt, completedAt, kind, hls, quality, ytd, encodedDomainMarkers } = this;
+    return { id, url, pageUrl, finalUrl, referer, cookie, userAgent, filename, savePath, size, resumable, segments, status, error, connections, category, createdAt, completedAt, kind, hls, quality, ytd, encodedDomainMarkers };
   }
 
   view() {
@@ -352,22 +352,29 @@ class Download extends EventEmitter {
   async getBody(url, extra) {
     for (let attempt = 0; ; attempt++) {
       try { return await this.getBodyOnce(url, extra); } catch (err) {
-        if (this.status !== 'downloading' || /^HTTP 4\d\d/.test(err.message) || attempt >= 4) throw err;
-        await sleep(600 * (attempt + 1));
+        if (this.status !== 'downloading' || /^HTTP 4\d\d/.test(err.message) || attempt >= 7) throw err;
+        await sleep(Math.min(8000, 600 * 2 ** attempt));
       }
     }
   }
 
   async getBodyOnce(url, extra) {
+    url = require('./stream-address').streamAddress(url, this.encodedDomainMarkers);
     const ctrl = new AbortController();
     this.controllers.add(ctrl);
+    // No bytes (headers or body) for 20000 = dead connection: abort so the retry loop reconnects.
+    let stalled = false, idle = null;
+    const arm = () => { clearTimeout(idle); idle = setTimeout(() => { stalled = true; ctrl.abort(); }, 20000); };
     try {
+      arm();
       const res = await fetch(url, { headers: this.headers(extra), redirect: 'follow', signal: ctrl.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const chunks = []; let len = 0;
       const reader = res.body.getReader();
       for (;;) {
+        arm();
         const { done, value } = await reader.read();
+        clearTimeout(idle);
         if (done) break;
         if (this.status !== 'downloading') { ctrl.abort(); throw new Error('stopped'); }
         await this.m.throttle.take(value.length);
@@ -375,10 +382,19 @@ class Download extends EventEmitter {
         this.m.addBytes(this, value.length);
       }
       return { buf: Buffer.concat(chunks, len), url: res.url || url };
-    } finally { this.controllers.delete(ctrl); }
+    } catch (err) {
+      if (stalled) throw new Error('ไม่มีข้อมูลไหลเข้านานเกินไป (เชื่อมต่อใหม่)');
+      throw err;
+    } finally { clearTimeout(idle); this.controllers.delete(ctrl); }
   }
 
   async startHls() {
+    // Upgrade saved jobs created before address markers were persisted.
+    if (this.pageUrl && !Array.isArray(this.encodedDomainMarkers)) {
+      const fresh = await resolveEmbedded(this.pageUrl);
+      if (this.status !== 'downloading') return;
+      if (fresh) { this.encodedDomainMarkers = fresh.encodedDomainMarkers || []; this.m.persist(); }
+    }
     if (!this.hls) {
       let { buf, url } = await this.getBody(this.url);
       let text = buf.toString('utf8');
@@ -406,7 +422,7 @@ class Download extends EventEmitter {
     await fsp.mkdir(parts, { recursive: true });
     const done = new Set(this.hls.done);
     const keys = new Map();
-    const getKey = (uri) => { if (!keys.has(uri)) keys.set(uri, this.getBody(uri).then((r) => r.buf)); return keys.get(uri); };
+    const getKey = (uri) => { if (!keys.has(uri)) keys.set(uri, this.getBody(uri).then((r) => r.buf).catch(err => { keys.delete(uri); throw err; })); return keys.get(uri); };
     const partFile = (i) => path.join(parts, String(i).padStart(6, '0'));
 
     let next = 0;
@@ -475,6 +491,7 @@ class Download extends EventEmitter {
       const r = await resolveEmbedded(this.url);
       if (this.status !== 'downloading') return;
       if (r) {
+        this.encodedDomainMarkers = r.encodedDomainMarkers || [];
         this.pageUrl = this.url;
         this.url = r.url; this.referer = r.referer; this.finalUrl = ''; this.ytd = null;
         if (r.title && (!this.filename || this.ytdNamed)) { this.filename = sanitizeName(r.title.slice(0, 150)); this.ytdNamed = false; }

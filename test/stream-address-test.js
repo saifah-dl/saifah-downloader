@@ -1,0 +1,10 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { streamAddress } = require('../src/stream-address');
+const raw = 'https://efp2.gzcornG.test/a.ts?token=ABC#x';
+assert.equal(streamAddress(raw, ['efp2']), 'https://cdn0.example.test/a.ts?token=ABC#x');
+assert.equal(streamAddress(raw, []), raw);
+assert.equal(streamAddress(raw, ['']), raw);
+assert.equal(streamAddress(raw, ['unrelated']), raw);
+assert.equal(streamAddress('https://abc.test/a', ['abc']), 'https://yza.test/a');
+console.log('PASS marked addresses, numeric wrap, query preservation, unchanged unmarked hosts');

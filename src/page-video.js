@@ -12,7 +12,7 @@ async function pageVideo(page, html, request = fetch) {
   const data = await r.json();
   const safe = value => { try { const v = new URL(value); return /^https?:$/.test(v.protocol) && !v.username && !v.password ? v.href : ''; } catch { return ''; } };
   const stream = safe(data.stream_url), frame = safe(data.embed_url);
-  if (stream && /\.(mp4|m3u8)(?:\?|$)/i.test(stream)) return { url: stream, referer: frame || u.href };
+  if (stream && /\.(mp4|m3u8)(?:\?|$)/i.test(stream)) return { url: stream, referer: frame || u.href, encodedDomainMarkers: Array.isArray(data.encoded_domain_markers) ? data.encoded_domain_markers.filter(v => typeof v === 'string' && v).slice(0, 64) : [] };
   throw new Error('เว็บยังไม่ส่งลิงก์วิดีโอที่รองรับ อาจต้องเข้าสู่ระบบหรือวิดีโอยังไม่พร้อม');
 }
 module.exports = { pageVideo };
