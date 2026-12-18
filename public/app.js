@@ -107,7 +107,7 @@ function rowHtml(d) {
   const indet = d.status === 'downloading' && !known;
   const status = d.missing ? 'ลบไฟล์แล้ว' : d.status === 'downloading' && d.activeConnections ? `${STATUS.downloading} (${d.activeConnections})` : STATUS[d.status] || d.status;
   return `<tr data-id="${d.id}" class="${state.selected.has(d.id) ? 'sel' : ''}${d.missing ? ' gone' : ''}" title="${d.missing ? 'ไฟล์นี้ถูกลบหรือย้ายออกจากเครื่องแล้ว · ดับเบิลคลิกเพื่อโหลดใหม่' : esc(d.url)}">
-    <td><div class="fname">${ppHtml(d)}<span class="ext" style="background:${EXT_COLORS[d.category] || '#64748b'}">${esc(ext)}</span><span>${esc(d.filename || d.url)}</span></div></td>
+    <td><div class="fname">${ppHtml(d)}<span class="ext" style="background:${EXT_COLORS[d.category] || '#64748b'}">${esc(ext)}</span><span>${esc(d.filename || d.url)}</span></div>${d.status === 'error' && d.error ? `<div class="err">${esc(d.error)}</div>` : ''}</td>
     <td>${d.size > 0 ? fmtBytes(d.size) : d.downloaded ? fmtBytes(d.downloaded) : '—'}</td>
     <td><div class="prog"><div class="bar ${indet ? 'indet' : ''}"><i style="width:${pct}%"></i></div><b>${known ? pct.toFixed(pct < 10 && pct > 0 ? 1 : 0) + '%' : ''}</b></div></td>
     <td class="c-speed">${d.status === 'downloading' ? fmtBytes(d.speed) + '/s' : ''}</td>

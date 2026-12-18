@@ -124,6 +124,8 @@ async function findStream(pageUrl, referer = '', depth = 0, seen = new Set(), ca
 async function resolveEmbedded(pageUrl) {
   const top = await get(pageUrl, '').catch(() => null);
   if (!top) return null;
+  const apiVideo = await require('./page-video').pageVideo(top.url, top.body);
+  if (apiVideo) return { ...apiVideo, title: titleOf(top.body) };
   const found = await findStream(pageUrl, '', 0, new Set(), top).catch(() => null);
   return found ? { ...found, title: titleOf(top.body) } : null;
 }

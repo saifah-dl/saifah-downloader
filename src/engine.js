@@ -202,7 +202,7 @@ class Download extends EventEmitter {
     }
     return {
       kind: this.kind, percent, parts: this.hls ? [this.hls.done.length, this.hls.segments.length] : null,
-      id: this.id, url: this.url, pageUrl: this.pageUrl || '', filename: this.filename || (this.kind === 'ytdlp' ? 'กำลังดึงข้อมูลวิดีโอ…' : guessName(this.url)), savePath: this.savePath,
+      id: this.id, url: this.url, pageUrl: this.pageUrl || '', filename: this.filename || (this.kind === 'ytdlp' ? (this.status === 'error' ? 'ดึงข้อมูลวิดีโอไม่สำเร็จ' : 'กำลังดึงข้อมูลวิดีโอ…') : guessName(this.url)), savePath: this.savePath,
       size: this.ytd && this.kind === 'ytdlp' && this.status !== 'completed' ? this.ytd.total : this.size, quality: this.quality,
       downloaded, status: this.status, error: this.error, resumable: this.resumable, category: this.category,
       speed: this.status === 'downloading' ? this.speed : 0,
