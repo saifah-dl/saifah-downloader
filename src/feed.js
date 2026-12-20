@@ -83,9 +83,16 @@ function readPager(html, pageUrl) {
   const base = new URL(pageUrl);
   const host = base.hostname.replace(/^www\./, '');
   const abs = (h) => { try { const u = new URL(h, base); u.hash = ''; return u.hostname.replace(/^www\./, '').endsWith(host) && u.href !== base.href ? u.href : ''; } catch { return ''; } };
-  let next = '', prev = '';
+  let next = '', prev = '', declaredLast = 0;
+  // Read explicit totals instead of mistaking a visible jump link for the last page.
+  for (const m of html.matchAll(/<(span|div)\b[^>]*class=["'][^"']*\bpages\b[^"']*["'][^>]*>([^<]*)<\/\1>/gi)) {
+    const total = /\bPage\s+[\d,]+\s+of\s+([\d,]+)\b/i.exec(clean(m[2]));
+    const n = total ? Number(total[1].replace(/,/g, '')) : 0;
+    if (Number.isSafeInteger(n) && n > 0) declaredLast = Math.max(declaredLast, n);
+  }
   for (const m of html.matchAll(/<link\b[^>]*>/gi)) {
     const rel = attr(m[0], 'rel').toLowerCase();
+    if (rel === 'last') { const href = abs(attr(m[0], 'href')); if (href) declaredLast = Math.max(declaredLast, pageNo(new URL(href))); }
     if (rel === 'next' && !next) next = abs(attr(m[0], 'href'));
     if ((rel === 'prev' || rel === 'previous') && !prev) prev = abs(attr(m[0], 'href'));
   }
@@ -95,16 +102,19 @@ function readPager(html, pageUrl) {
     const href = abs(attr(tag, 'href')); if (!href) continue;
     const text = clean(m[2]).toLowerCase(), rel = attr(tag, 'rel').toLowerCase(), label = (attr(tag, 'aria-label') + ' ' + attr(tag, 'title')).toLowerCase();
     const all = text + ' ' + label;
+    if (rel.split(/\s+/).includes('last') || /(?:^|\s)last(?:\s|$)/.test(attr(tag, 'class')) || /^(last( page)?)$/.test(text)) {
+      declaredLast = Math.max(declaredLast, pageNo(new URL(href)));
+    }
     if (!next && (rel === 'next' || /^(next( page)?|ถัดไป|หน้าถัดไป|หน้าต่อไป|older( posts)?|»|›|→|>)\s*[»›→>]*$/.test(text) || /\bnext\b|ถัดไป/.test(label))) next = href;
     else if (!prev && (rel === 'prev' || /^[«‹←<]*\s*(prev(ious)?( page)?|ก่อนหน้า|หน้าก่อน|newer( posts)?|«|‹|←|<)$/.test(text) || /\bprev(ious)?\b|ก่อนหน้า/.test(label))) prev = href;
-    else if (/^\d{1,5}$/.test(text) && !nums.has(Number(text))) nums.set(Number(text), href);
+    else if (/^\d+$/.test(text) && !nums.has(Number(text))) nums.set(Number(text), href);
     void all;
   }
   const cur = pageNo(base);
   if (!next && nums.has(cur + 1)) next = nums.get(cur + 1);
   if (!prev && cur > 1 && nums.has(cur - 1)) prev = nums.get(cur - 1);
   if (!prev && cur === 2) { const first = new URL(base); first.pathname = first.pathname.replace(/\/page\/\d+\/?$/i, '/'); first.search = first.search.replace(/([?&])(page|paged|p|pg)=\d+&?/i, '$1').replace(/[?&]$/, ''); if (first.href !== base.href) prev = first.href; }
-  const last = nums.size ? Math.max(...nums.keys(), cur) : 0;
+  const last = declaredLast >= cur ? declaredLast : 0;
   return { next, prev, page: cur, last };
 }
 
