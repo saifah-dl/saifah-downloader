@@ -139,13 +139,13 @@ function fmtSize(n) { return n >= 1 << 30 ? (n / (1 << 30)).toFixed(1) + ' GB' :
 
 function attrs(s) { const o = {}; for (const m of s.matchAll(/([A-Z0-9-]+)=("[^"]*"|[^,]*)/g)) o[m[1]] = m[2].replace(/^"|"$/g, ''); return o; }
 
-async function inspectPlaylist(tabId, url) {
+async function inspectPlaylist(tabId, url, referer = '') {
   const e = tabEntry(tabId);
   if (e.skip.has(url)) return;
   e.skip.add(url); // never inspect the same playlist twice
   let text;
   try { text = await (await fetch(url, { credentials: 'include' })).text(); } catch { return; }
-  if (!text.startsWith('#EXTM3U')) return;
+  if (!text.trimStart().startsWith('#EXTM3U')) return;
   if (/#EXT-X-STREAM-INF/.test(text)) {
     const lines = text.split(/\r?\n/).map((l) => l.trim());
     const variants = [];
@@ -166,14 +166,14 @@ async function inspectPlaylist(tabId, url) {
     for (const v of variants) {
       const label = v.height ? `${v.height}p${v.height >= 720 ? ' HD' : ''}` : `${Math.round(v.bw / 1000)} kbps`;
       if (seen.has(label)) continue; seen.add(label);
-      e.items.push({ key: v.url, url: v.url, kind: 'hls', format: 'MP4', quality: label, height: v.height, master: true });
+      e.items.push({ key: v.url, url: v.url, kind: 'hls', format: 'MP4', quality: label, height: v.height, master: true, ...(referer ? { referer } : {}) });
     }
     publish(tabId);
   } else {
     const live = !/#EXT-X-ENDLIST/.test(text) && !/#EXT-X-PLAYLIST-TYPE:VOD/.test(text);
     if (/METHOD=(SAMPLE-AES|ISO-23001)/.test(text)) return; // DRM-protected
     const dur = [...text.matchAll(/#EXTINF:([\d.]+)/g)].reduce((a, m) => a + Number(m[1]), 0);
-    addItem(tabId, { key: url, url, kind: 'hls', format: 'MP4', quality: live ? 'ถ่ายทอดสด' : (dur ? `${Math.floor(dur / 60)}:${String(Math.round(dur % 60)).padStart(2, '0')} นาที` : 'สตรีม'), live });
+    addItem(tabId, { key: url, url, kind: 'hls', format: 'MP4', quality: live ? 'ถ่ายทอดสด' : (dur ? `${Math.floor(dur / 60)}:${String(Math.round(dur % 60)).padStart(2, '0')} นาที` : 'สตรีม'), live, ...(referer ? { referer } : {}) });
   }
 }
 
@@ -193,18 +193,20 @@ chrome.webRequest.onHeadersReceived.addListener((d) => {
   }
 
   const isHls = /mpegurl/.test(ct) || p.endsWith('.m3u8');
-  const isFile = !isHls && (ct.startsWith('video/') || ct.startsWith('audio/') || (MEDIA_EXT.test(p) && !ct.startsWith('text/')));
-  if (!isHls && !isFile) return;
+  const maybeHls = !isHls && ct === 'text/plain' && d.type === 'xmlhttprequest' && (p.endsWith('.txt') || !/\.[a-z0-9]{1,6}$/i.test(p));
+  const isFile = !isHls && !maybeHls && (ct.startsWith('video/') || ct.startsWith('audio/') || (MEDIA_EXT.test(p) && !ct.startsWith('text/')));
+  if (!isHls && !maybeHls && !isFile) return;
 
+  const ref = d.documentUrl || d.initiator || '';
   ensureLoaded().then(() => {
-    if (isHls) return inspectPlaylist(d.tabId, d.url);
+    if (isHls || maybeHls) return inspectPlaylist(d.tabId, d.url, ref);
     let size = Number(h['content-length']) || 0;
     const m = /\/(\d+)\s*$/.exec(h['content-range'] || '');
     if (m) size = Number(m[1]);
     if (size && size < 200 * 1024) return; // thumbnails, ad pings, sound effects
     const key = d.url.replace(/([?&])(range|bytes|rn|rbuf|start|end)=[^&]*/gi, '$1').replace(/[?&]+$/, '');
     const ext = (MEDIA_EXT.exec(p) || [, (ct.split('/')[1] || 'mp4').replace('x-', '')])[1].toUpperCase();
-    addItem(d.tabId, { key, url: d.url, kind: 'file', format: ext, quality: size ? fmtSize(size) : '', size, audio: ct.startsWith('audio/') });
+    addItem(d.tabId, { key, url: d.url, kind: 'file', format: ext, quality: size ? fmtSize(size) : '', size, audio: ct.startsWith('audio/'), ...(ref ? { referer: ref } : {}) });
   });
 }, { urls: ['<all_urls>'], types: ['media', 'xmlhttprequest', 'other', 'object', 'sub_frame'] }, ['responseHeaders']);
 
@@ -258,14 +260,16 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.type === 'tdl-download') {
     (async () => {
       const tab = sender.tab || (await chrome.tabs.get(tabId));
+      const senderFrame = sender.tab && sender.url && /^https?:/i.test(sender.url) ? sender.url : '';
       const items = msg.items;
       try {
         for (const it of items) {
-          if (it.kind === 'ytdlp') { await sendToApp({ url: it.url, referer: tab.url, kind: 'ytdlp', quality: it.audio ? 'audio' : String(it.height || '') }); continue; }
+          const referer = senderFrame || it.referer || tab.url;
+          if (it.kind === 'ytdlp') { await sendToApp({ url: it.url, referer, kind: 'ytdlp', quality: it.audio ? 'audio' : String(it.height || '') }); continue; }
           let name = cleanTitle(tab.title);
           if (it.kind === 'hls') { if (it.master) name += ` [${it.quality}]`; } // engine adds .mp4/.ts
           else { if (items.length > 1 && it.quality) name += ` [${it.quality}]`; name += '.' + it.format.toLowerCase(); }
-          await sendToApp({ url: it.url, referer: tab.url, filename: name.replace(/[\\/:*?"<>|]+/g, '_'), kind: it.kind });
+          await sendToApp({ url: it.url, referer, filename: name.replace(/[\\/:*?"<>|]+/g, '_'), kind: it.kind });
         }
         reply({ ok: true });
       } catch (e) {

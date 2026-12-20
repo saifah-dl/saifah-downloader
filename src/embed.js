@@ -48,6 +48,64 @@ async function fromPlayerConfig(text, frameUrl) {
 }
 
 const unescape = (s) => s.replace(/\\\//g, '/').replace(/&amp;/g, '&');
+
+// Safely decode Dean Edwards packer blocks without eval/Function.
+function* unpackPackers(html) {
+  const re = /eval\(function\(p,a,c,k,e,[dr]\)\{[\s\S]*?\}\((['"])((?:\\.|(?!\1)[^\\])*)\1\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(['"])((?:\\.|(?!\5)[^\\])*)\5\.split\(\s*['"]\|['"]\s*\)/g;
+  for (const m of html.matchAll(re)) {
+    const a = Number(m[3]);
+    let c = Number(m[4]);
+    if (a < 2 || a > 62 || c > 100000) continue;
+    const words = m[6].replace(/\\([\\'"])/g, '$1').split('|');
+    const enc = (n) => (n < a ? '' : enc(Math.floor(n / a))) + ((n %= a) > 35 ? String.fromCharCode(n + 29) : n.toString(36));
+    const dict = new Map();
+    while (c--) dict.set(enc(c), words[c] || enc(c));
+    const payload = m[2].replace(/\\([\\'"])/g, '$1');
+    yield payload.replace(/\b[0-9a-zA-Z]+\b/g, (w) => dict.get(w) ?? w);
+  }
+}
+
+// Generic FirePlayer-style iframe: FirePlayer("<id>", ...) -> POST /player/index.php?data=<id>&do=getVideo
+async function fromFirePlayer(html, frameUrl, referer) {
+  let id = '';
+  for (const text of [html, ...unpackPackers(html)]) {
+    const m = text.match(/\bFirePlayer\s*\(\s*["']([A-Za-z0-9_-]{8,128})["']/);
+    if (m) { id = m[1]; break; }
+  }
+  if (!id) return null;
+  const u = new URL(frameUrl);
+  const api = new URL(`/player/index.php?data=${encodeURIComponent(id)}&do=getVideo`, u.origin).href;
+  const body = new URLSearchParams({ hash: id, r: referer || u.origin + '/' }).toString();
+  let lastErr;
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise((ok) => setTimeout(ok, 800 * i));
+    try {
+      const r = await fetch(api, {
+        method: 'POST',
+        body,
+        headers: {
+          'User-Agent': UA,
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          'X-Requested-With': 'XMLHttpRequest',
+          Referer: frameUrl,
+          Origin: u.origin,
+        },
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      for (const raw of [j?.videoSource, j?.securedLink]) {
+        if (typeof raw !== 'string' || !raw) continue;
+        let su;
+        try { su = new URL(raw, frameUrl); } catch { continue; }
+        if (!/^https?:$/.test(su.protocol) || su.username || su.password || isAd(su.href)) continue;
+        return { url: su.href, referer: frameUrl, ...(j.hls ? { kind: 'hls' } : {}) };
+      }
+      return null;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
 const titleOf = (html) => {
   const m = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)/i) || html.match(/<title[^>]*>([^<]+)<\/title>/i);
   return m ? m[1].replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)).replace(/&amp;/g, '&').replace(/&quot;/g, '"').trim().split(/\s+[|–-]\s+/)[0].trim() : ''; // drop the "- Site name" tail
@@ -112,6 +170,9 @@ async function findStream(pageUrl, referer = '', depth = 0, seen = new Set(), ca
     const s = await fromPlayerConfig(cfg.body, url).catch(() => null);
     if (s) return { url: s, referer: url };
   }
+  // 1c) FirePlayer-style packed/inline embed calling /player/index.php?data=...&do=getVideo
+  const fp = await fromFirePlayer(html, url, referer).catch(() => null);
+  if (fp) return fp;
   // 2) players inside frames
   for (const frame of playerSources(html, url, /<iframe\b[^>]*>/gi)) {
     const found = await findStream(frame.href, url, depth + 1, seen).catch(() => null);

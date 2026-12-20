@@ -256,13 +256,15 @@ class Download extends EventEmitter {
         this.resumable = false;
       }
       const ct = (res.headers.get('content-type') || '').toLowerCase();
+      const cd = res.headers.get('content-disposition') || '';
       if (!this.filename) {
         const name = sanitizeName(nameFromHeaders(res, this.finalUrl));
         const ext = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov' }[ct.split(';')[0].trim()];
         this.filename = ext && typeof ext === 'string' && !path.extname(name) ? name + ext : name;
       }
       if (/mpegurl/.test(ct) || /\.m3u8$/i.test(new URL(this.finalUrl).pathname)) this.kind = 'hls';
-      else if (ct.startsWith('text/html') && !/^attachment\b/i.test(res.headers.get('content-disposition') || '')) {
+      else if ((ct.startsWith('text/plain') || /\.txt$/i.test(new URL(this.finalUrl).pathname)) && !/^attachment\b/i.test(cd) && await this.isHlsText(res, ctrl.signal)) this.kind = 'hls';
+      else if (ct.startsWith('text/html') && !/^attachment\b/i.test(cd)) {
         // Try the built-in player resolver before requiring an external tool.
         this.kind = 'ytdlp'; this.filename = ''; this.size = -1;
       }
@@ -270,6 +272,23 @@ class Download extends EventEmitter {
       ctrl.abort();
       this.controllers.delete(ctrl);
     }
+  }
+
+  async isHlsText(res, signal) {
+    try {
+      const reader = res.body?.getReader();
+      let head = '';
+      if (reader) {
+        const { value } = await reader.read();
+        await reader.cancel().catch(() => {});
+        head = value ? Buffer.from(value).toString('utf8', 0, 16) : '';
+      }
+      if (head.trimStart().startsWith('#EXTM3U')) return true;
+      if (res.status !== 206 || !head.trimStart().startsWith('#')) return false;
+      const r = await fetch(this.finalUrl, { headers: this.headers({ Range: 'bytes=0-15' }), redirect: 'follow', signal });
+      const text = await r.text();
+      return text.trimStart().startsWith('#EXTM3U');
+    } catch { return false; }
   }
 
   planSegments() {
@@ -410,7 +429,7 @@ class Download extends EventEmitter {
       if (!pl.segments.length) throw new Error('เพลย์ลิสต์ว่างเปล่า');
       if (pl.live) throw new Error('ยังไม่รองรับวิดีโอถ่ายทอดสด (live)');
       const ext = pl.map ? '.mp4' : '.ts';
-      const base = (this.filename || guessName(this.url) || 'video').replace(/\.(m3u8|mp4|ts|m4v)$/i, '');
+      const base = (this.filename || guessName(this.url) || 'video').replace(/\.(m3u8|mp4|ts|m4v|txt)$/i, '');
       this.filename = sanitizeName(base + ext);
       this.category = 'วิดีโอ';
       this.resumable = true;
@@ -498,7 +517,7 @@ class Download extends EventEmitter {
         if (r.title && (!this.filename || this.ytdNamed)) { this.filename = sanitizeName(r.title.slice(0, 150)); this.ytdNamed = false; }
         this.category = 'วิดีโอ';
         this.m.persist();
-        if (/\.m3u8(\?|$)/i.test(r.url)) { this.kind = 'hls'; return await this.startHls(); }
+        if (r.kind === 'hls' || /\.m3u8(\?|$)/i.test(r.url)) { this.kind = 'hls'; return await this.startHls(); }
         this.kind = ''; this.segments = []; this.running = false;
         if (this.filename && !/\.\w{2,4}$/.test(this.filename)) this.filename += '.mp4';
         return await this.start();

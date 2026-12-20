@@ -36,7 +36,56 @@ const MEDIA = '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-
 let hlsHits360 = 0;
 
 let deniedHits = 0;
+const PACKED_FIREPLAYER = "eval(function(p,a,c,k,e,d){e=function(c){return c.toString(36)};if(!''.replace(/^/,String)){while(c--){d[c.toString(36)]=k[c]||c.toString(36)}k=[function(e){return d[e]}];e=function(){return'\\\\w+'};c=1};while(c--){if(k[c]){p=p.replace(new RegExp('\\\\b'+e(c)+'\\\\b','g'),k[c])}}return p}('1(\"0\",{});',2,2,'abc123456789|FirePlayer'.split('|'),0,{}))";
+const TXT_MASTER = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=1280x720\n/fp/sub/stream720\n';
+const TXT_MEDIA = '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:2.0,\n/fp/seg0.html\n#EXT-X-ENDLIST\n';
 const files = http.createServer((req, res) => {
+  if (req.url === '/fp-watch') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end('<title>Mock Clip - TestSite</title><iframe src="/fp-frame"></iframe>');
+  }
+  if (req.url === '/fp-frame' && req.headers.referer === 'http://127.0.0.1:9797/fp-watch') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end(`<script>${PACKED_FIREPLAYER}</script>`);
+  }
+  if (req.url === '/player/index.php?data=abc123456789&do=getVideo' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      const p = new URLSearchParams(body);
+      if (p.get('hash') !== 'abc123456789' || p.get('r') !== 'http://127.0.0.1:9797/fp-watch' || req.headers['x-requested-with'] !== 'XMLHttpRequest') {
+        res.writeHead(400); return res.end();
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ hls: true, videoSource: 'http://127.0.0.1:9797/fp/master.txt' }));
+    });
+    return;
+  }
+  if (req.url === '/fp/master.txt') {
+    res.writeHead(200, { 'Content-Type': 'text/plain;charset=UTF-8' });
+    return res.end(TXT_MASTER);
+  }
+  if (req.url === '/fp/sub/stream720') {
+    res.writeHead(200, { 'Content-Type': 'text/plain;charset=UTF-8' });
+    return res.end(TXT_MEDIA);
+  }
+  if (req.url === '/fp/seg0.html') {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    return res.end('tsbytes');
+  }
+  if (req.url === '/direct/playlist.txt') {
+    const body = Buffer.from(TXT_MEDIA);
+    if (req.headers.range === 'bytes=0-0') {
+      res.writeHead(206, { 'Content-Type': 'text/plain;charset=UTF-8', 'Content-Range': `bytes 0-0/${body.length}`, 'Content-Length': 1 });
+      return res.end(body.subarray(0, 1));
+    }
+    if (req.headers.range === 'bytes=0-15') {
+      res.writeHead(206, { 'Content-Type': 'text/plain;charset=UTF-8', 'Content-Range': `bytes 0-15/${body.length}`, 'Content-Length': 16 });
+      return res.end(body.subarray(0, 16));
+    }
+    res.writeHead(200, { 'Content-Type': 'text/plain;charset=UTF-8', 'Content-Length': body.length });
+    return res.end(body);
+  }
   if (req.url === '/private/') {
     deniedHits++;
     res.writeHead(403); return res.end();
@@ -153,10 +202,21 @@ async function waitFor(id, pred, ms = 60000) { const t = Date.now(); for (;;) { 
   d = await waitFor(denied.id, x => x.status === 'completed' || x.status === 'error');
   check('403 stops without fallback', d.status === 'error' && /403/.test(d.error) && deniedHits === 1);
 
-  // 9. state persisted to disk
+  // 9. Packed FirePlayer iframe API + .txt (text/plain) HLS playlist + .html segments
+  const [fp] = await api('downloads', { method: 'POST', body: { url: 'http://127.0.0.1:9797/fp-watch' } });
+  d = await waitFor(fp.id, x => x.status === 'completed' || x.status === 'error');
+  check('packed FirePlayer + text/plain HLS', d.status === 'completed' && /^Mock Clip\.(ts|mp4)$/.test(d.filename), d.error || d.filename);
+  if (d.savePath.endsWith('.ts')) check('FirePlayer HLS bytes match', fs.readFileSync(d.savePath, 'utf8') === 'tsbytes');
+
+  // 10. Direct .txt HLS playlist detected via probe() without breaking normal .txt files
+  const [txtHls] = await api('downloads', { method: 'POST', body: { url: 'http://127.0.0.1:9797/direct/playlist.txt' } });
+  d = await waitFor(txtHls.id, x => x.status === 'completed' || x.status === 'error');
+  check('direct .txt HLS detected by probe', d.status === 'completed' && /^playlist\.(ts|mp4)$/.test(d.filename) && !d.filename.includes('.txt.'), d.error || d.filename);
+
+  // 11. state persisted to disk
   await sleep(1200); // state is written 0.5 s after the last change
   const st = JSON.parse(fs.readFileSync(path.join(tmp, 'data', 'state.json'), 'utf8'));
-  check('state.json saved', st.downloads.length === 8, `count=${st.downloads.length}`);
+  check('state.json saved', st.downloads.length === 10, `count=${st.downloads.length}`);
 
   srv.kill(); files.close();
   fs.rmSync(tmp, { recursive: true, force: true });
