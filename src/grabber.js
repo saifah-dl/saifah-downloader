@@ -68,6 +68,7 @@ async function grab(pageUrl, { cookie } = {}) {
   let res;
   try { res = await fetch(page.href, { headers, redirect: 'follow', signal: AbortSignal.timeout(20000) }); }
   catch { throw new Error('เปิดหน้าเว็บนี้ไม่ได้ ตรวจลิงก์หรืออินเทอร์เน็ต'); }
+  if (require('./botwall').isBotWall(res)) throw new Error(require('./botwall').BOT_WALL_MSG);
   if (!res.ok) throw new Error(`เปิดหน้าเว็บไม่ได้ (HTTP ${res.status})`);
   const ct = (res.headers.get('content-type') || '').toLowerCase();
   const finalUrl = res.url || page.href;

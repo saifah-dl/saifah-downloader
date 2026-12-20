@@ -556,7 +556,7 @@ async function loadSite(url, pageUrl) {
     // isNew comes from the app: only page 1 tells what is new since last time
     Object.assign(site, { page: r.page, pager: r.pager || null, title: r.title, items: r.items, firstVisit: !!r.firstVisit && !pageUrl, savedAt: Date.now(), err: r.items.length ? '' : 'ไม่พบรายการคลิปในหน้านี้ ลองใส่ลิงก์หน้ารวมคลิป (เช่น หน้าคลิปใหม่ล่าสุด) หรือกด 🌐 Chrome แล้วใช้ปุ่มเขียวบนวิดีโอ' });
     if (!pageUrl) site.cache.set(url, { page: site.page, pager: site.pager, title: site.title, items: site.items, firstVisit: site.firstVisit, savedAt: site.savedAt, err: site.err });
-  } catch (err) { site.err = err.message + ' · ลองกด 🌐 Chrome เพื่อเปิดในเบราว์เซอร์แล้วใช้ปุ่มเขียวบนวิดีโอ'; }
+  } catch (err) { site.err = err.message + (/Chrome/.test(err.message) ? '' : ' · ลองกด 🌐 Chrome เพื่อเปิดในเบราว์เซอร์แล้วใช้ปุ่มเขียวบนวิดีโอ'); }
   finally { site.loading = false; $('#siteGo').disabled = false; $('#siteGo').textContent = 'โหลดรายการ'; renderCards(); }
 }
 function dlFor(url) { for (const d of state.items.values()) if (d.url === url || d.pageUrl === url) return d; return null; }

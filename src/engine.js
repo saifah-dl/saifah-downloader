@@ -238,6 +238,7 @@ class Download extends EventEmitter {
         res = await fetch(this.url, { headers: this.headers(), redirect: 'follow', signal: ctrl.signal });
         if (res.status === 206) throw new Error('เซิร์ฟเวอร์ส่งไฟล์มาไม่ครบ (HTTP 206)');
       }
+      if (require('./botwall').isBotWall(res)) throw new Error(require('./botwall').BOT_WALL_MSG);
       if (!res.ok) {
         const hint = [403, 404].includes(res.status) && new URL(this.url).pathname.endsWith('/')
           ? ' กรุณาตรวจสิทธิ์และใช้ลิงก์เต็มของคลิปที่ต้องการ' : '';

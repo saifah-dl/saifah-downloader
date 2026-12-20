@@ -50,6 +50,7 @@ function run(bin, args, timeout = 60000) {
 function cleanError(text) {
   const line = String(text || '').split(/\r?\n/).filter((l) => /ERROR/.test(l)).pop() || '';
   if (/DRM/i.test(line)) return 'วิดีโอนี้ป้องกันด้วย DRM จึงดาวน์โหลดไม่ได้';
+  if (/Cloudflare|anti-bot|HTTP Error 403: Forbidden.*challenge|cf-mitigated/i.test(line)) return require('./botwall').BOT_WALL_MSG;
   if (/Unsupported URL/i.test(line)) return 'ไม่พบวิดีโอในลิงก์นี้';
   if (/Sign in|log ?in|age[- ]restrict|confirm your age|private video/i.test(line)) return 'วิดีโอนี้ต้องล็อกอินหรือเป็นวิดีโอส่วนตัว';
   return line.replace(/^.*?ERROR:\s*(\[[^\]]+\]\s*)?/, '').slice(0, 200);
